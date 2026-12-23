@@ -111,7 +111,7 @@ Data 2026: 200 insiden (182 lalu lintas, 18 non lalu lintas); 2025: 50 insiden; 
 
 Data berasal dari spreadsheet terpisah:
 `https://docs.google.com/spreadsheets/d/18CcH0tW-qdbk_sFaGzIYAqktTYJj5yKO1YwaZi_YbJU`
-(sheet **Sheet1**, 1.704 baris, periode Nov 2025 – Des 2026; default tampilan tahun terbaru = 2026).
+(sheet **Sheet1**, 1.724 baris data, periode Nov 2025 – Des 2026; default tampilan tahun terbaru = 2026).
 
 Format sheet ini "berantakan": kolom `No` kadang kosong, `GRUP UNIT` kadang bergeser ke kolom A,
 `TANGGAL` kadang ada di kolom F kadang G, ada nilai `#N/A`/`#VALUE!`. Karena itu
@@ -127,12 +127,44 @@ Terkena kendaraan lain, Snack Hilang, Indikasi Paket Gelap, Penumpang Meninggal)
 
 Looker hanya menghitung baris pelanggaran, sehingga setiap baris diberi field `klasifikasi`:
 
-- `Pelanggaran` → 1.201 baris (2026: **881**, 238 driver unik)
-- `Bukan Pelanggaran` → 503 baris (insiden/kejadian lain, tetap tersimpan di JSON/MySQL tapi tidak ditampilkan)
+- `Pelanggaran` → 1.207 baris (2026: **887**, 240 driver unik)
+- `Bukan Pelanggaran` → 517 baris (insiden/kejadian lain, tetap tersimpan di JSON/MySQL tapi tidak ditampilkan)
 
 `assets/pelanggaran.js` menyaring `klasifikasi === "Pelanggaran"` (plus daftar cadangan bila
-API/data lama belum punya kolom ini). Selisih kecil dengan Looker (879 / 240 driver) berasal dari
-footer Looker *"Beberapa item di halaman belum diperbarui"* (refresh sebagian).
+API/data lama belum punya kolom ini).
+
+**Kenapa Looker menampilkan 879, web 887 (selisih 8 baris 2026)?** Looker membaca kolom
+`TANGGAL` (teks) sebagai tanggal; 8 baris pelanggaran valid di sheet memakai format tanggal yang
+tidak terbaca sebagai tanggal oleh Looker (nama bulan Indonesia panjang `Juni`/`Juli`/`Des`, atau
+tahun dan jam menyatu), sehingga terbuang filter `Hanya 2026` / `Exclude Null Date`:
+
+| Baris sheet | TANGGAL di sheet | Jenis | Bulan |
+|---|---|---|---|
+| 1150, 1151 | `24 Juni 2026 16:00:00 WIB` | Kamera Tidak Pas, Menggunakan HP | Jun (+2) |
+| 1211, 1212 | `10 Juli 2026 ...` | Kamera Tidak Pas (2) | Jul |
+| 1268 | `23 Juli 2026 22:17:54 WIB` | Merokok | Jul |
+| 1291 | `28 Juli 2026 02:25.00 WIB` | Menggeser/Menutup Kamera | Jul (+4 total) |
+| 1457 | `11 Sep 202605:45:53 WIB` (tahun & jam menyatu) | Menggunakan HP | Sep (+1) |
+| 1721 | `21 Des 2026 15:23:44 WIB` | Menggeser/Menutup Kamera DMS | Des (+1) |
+
+Kalau 8 baris itu dikeluarkan, angka web cocok persis dengan Looker: total 879, rincian 12 bulan
+sama semua, shift Siang 435 / Malam 444, dan semua jenis pelanggaran sama (kategori
+`Menggeser/Menutup Kamera ` dengan spasi di belakang di Looker = 1 baris dari 160 baris web).
+Jadi selisih ini murni karena format `TANGGAL` di sheet, bukan data hilang atau cache Looker.
+Script web sendiri membaca semua format itu (nama bulan panjang, tahun–jam menyatu, `Sept`,
+`wib` huruf kecil, spasi ganda) sehingga datanya lengkap 887.
+
+Catatan driver: KPI **DRIVER MELANGGAR** web = 240 nama unik (spasi dirapikan, tanpa
+`Tidak diketahui`) dari 887 baris. Looker juga 240, tetapi dari 879 baris dan menghitung teks
+mentah tanpa trim — mis. `"Sutrisno "` dan `"Sutrisno"` dianggap dua nama (kalau dirapikan
+tinggal 239). Karena itu di chart top driver, `Dwi Atmoko Mardani` di Looker 13 sedangkan web 14
+(baris `24 Juni` ikut terhitung di web), dan urutan Eko Suprianto/Dwi bisa berbeda. Agar Looker
+ikut 887, perbaiki format `TANGGAL` kedelapan baris di sheet menjadi format standar
+`DD Mon YYYY HH:MM:SS WIB` (mis. `24 Jun 2026 16:00:00 WIB`).
+
+Catatan perbaikan: parser `.xlsx` sebelumnya (regex sel self-closing) sempat melewatkan 8 baris
+yang kolom DRIVER 1/2/MELANGGAR-nya kosong dan tanggalnya di kolom G — 5 di antaranya pelanggaran
+(4 Oktober + 1 Juli), sehingga web lama menampilkan 882 dan Oktober terlihat kurang 4.
 
 ### Pemetaan kolom sheet → data
 
@@ -150,11 +182,11 @@ footer Looker *"Beberapa item di halaman belum diperbarui"* (refresh sebagian).
 
 ### Kartu & grafik (urutan mengikuti Looker)
 
-1. KPI dengan sparkline: **Total Pelanggaran** (881) dan **DRIVER MELANGGAR** (238).
-2. **Total Pelanggaran** — batang per bulan (Jan–Des: 126, 121, 80, 102, 96, 89, 87, 61, 49, 29, 31, 10).
+1. KPI dengan sparkline: **Total Pelanggaran** (887) dan **DRIVER MELANGGAR** (240).
+2. **Total Pelanggaran** — batang per bulan (Jan–Des: 126, 121, 80, 102, 96, 89, 88, 61, 49, 33, 31, 11).
 3. **Tren Pelanggaran Per Minggu** — `Pelanggaran 2026` (garis merah + area, sumbu kiri) vs `Pelanggaran 2025` (garis kuning, sumbu kanan), minggu 1–52.
-4. **Berdasarkan Jenis Pelanggaran** — batang jenis detail terurut menurun (Menggunakan HP 187, Merokok 168, Menggeser/Menutup Kamera 161, ...).
-5. **Berdasarkan Shift** — donut Siang 49,7% vs Malam 50,3%.
+4. **Berdasarkan Jenis Pelanggaran** — batang jenis detail terurut menurun (Menggunakan HP 187, Merokok 170, Menggeser/Menutup Kamera 161, ...).
+5. **Berdasarkan Shift** — donut Siang 49,6% vs Malam 50,4%.
 6. **Jenis Kejadian Berdasarkan Shift** — batang bertumpuk per jenis detail (Siang amber, Malam gelap).
 7. **Driver yang Sering Melanggar** — batang top 10 (Triyono 21, Silva Praditya 17, Eko Suprianto 14, ...).
 8. **Peta sebaran lokasi** — pin Leaflet/OpenStreetMap diwarnai per `GRUP UNIT`, dengan legenda grup; koordinat diperkirakan dari nama kota/kabupaten pada teks `LOKASI` (tabel `GEO` di `assets/pelanggaran.js`).
@@ -206,7 +238,7 @@ MySQL → api/insiden.php & api/pelanggaran.php (hosting PHP) → JSON → websi
 
    Import `data/import.sql` dan `data/import-pelanggaran.sql` lewat phpMyAdmin / MySQL Workbench /
    `mysql -u root -p she < data/import.sql`. Isi: `insiden` (289 baris), `exposure_bulanan`
-   (24 bulan, 2025–2026), `pelanggaran` (1.715 baris, kolom `klasifikasi` sudah termasuk).
+   (24 bulan, 2025–2026), `pelanggaran` (1.724 baris, kolom `klasifikasi` sudah termasuk).
 
    Kalau database sudah dibuat dari `schema.sql` versi lama (sebelum form input ada), jalankan
    sekali: `mysql -u root -p she < api/migrate-input-form.sql`.

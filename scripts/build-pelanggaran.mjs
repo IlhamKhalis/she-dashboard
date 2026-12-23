@@ -35,15 +35,18 @@ const pad = (n) => String(n).padStart(2, "0");
 
 /* ---------------- Util ---------------- */
 const MONTHS = {
-  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, mei: 5, jun: 6, juni: 6, jul: 7, juli: 7,
-  aug: 8, agu: 8, agt: 8, ags: 8, sep: 9, sept: 9, oct: 10, okt: 10, nov: 11, dec: 12, des: 12,
+  jan: 1, januari: 1, feb: 2, februari: 2, mar: 3, maret: 3, apr: 4, april: 4, may: 5, mei: 5,
+  jun: 6, juni: 6, jul: 7, juli: 7, aug: 8, agu: 8, agt: 8, ags: 8, agustus: 8,
+  sep: 9, sept: 9, september: 9, oct: 10, okt: 10, oktober: 10, nov: 11, nopember: 11, november: 11,
+  dec: 12, des: 12, desember: 12,
 };
 
 function clean(s) {
   return String(s ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
 }
 
-// "01 Nov 2025 09:20:51 WIB" | "1 Sept 2026\n08:55:00 WIB" | "4 Sept 2026 08:46:00" | serial Excel
+// "01 Nov 2025 09:20:51 WIB" | "1 Sept 2026\n08:55:00 WIB" | "4 Sept 2026 08:46:00"
+// | "24 Juni 2026 16:00:00 WIB" | "11 Sep 202605:45:53 WIB" | serial Excel
 function parseTanggal(v) {
   let s = clean(v);
   if (!s) return null;
@@ -51,7 +54,8 @@ function parseTanggal(v) {
     const d = new Date(Date.UTC(1899, 11, 30) + Number(s) * 86400000);
     return { tanggal: d.toISOString().slice(0, 10), jam: "" };
   }
-  const m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:\s+(\d{1,2})[:.](\d{2})(?::(\d{2}))?)?/);
+  // \s* (bukan \s+) sebelum jam agar "11 Sep 202605:45:53 WIB" tetap terbaca.
+  const m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:\s*(\d{1,2})[:.](\d{2})(?::(\d{2}))?)?/);
   if (!m) return null;
   const bln = MONTHS[m[2].toLowerCase()];
   if (!bln) return null;
@@ -137,7 +141,10 @@ function readXlsxRows(buf) {
   const rows = [];
   for (const rm of xml.matchAll(/<row [^>]*>[\s\S]*?<\/row>/g)) {
     const rn = Number(rm[0].match(/r="(\d+)"/)[1]);
-    const cells = rm[0].match(/<c [^>]*>\s*<\/c>|<c [^>]*>[\s\S]*?<\/c>|<c [^>]*\/>/g) || [];
+    // Tag sel kosong (<c .../>) HARUS dicek sebelum pola <c ...>...</c>; kalau tidak,
+    // self-closing tag akan "menelan" sel berikutnya sampai </c> berikutnya dan nilai
+    // kolom G (TANGGAL) ikut hilang/berpindah ke kolom D (lihat baris tanpa driver).
+    const cells = rm[0].match(/<c\b[^>]*\/>|<c\b[^>]*>[\s\S]*?<\/c>/g) || [];
     const obj = {};
     for (const c of cells) {
       const col = c.match(/r="([A-Z]+)\d+"/)[1];
@@ -186,7 +193,7 @@ function rowsToRecords(rows) {
       grup_unit: grup || "Tidak diketahui",
       bus: bus || "Tidak diketahui",
       jenis_detail: /^#/.test(jenis) || !jenis ? "Tidak diketahui" : jenis.length > 60 ? "Lainnya" : jenis,
-      shift: /^(siang|malam)$/i.test(clean(r.H)) ? clean(r.H) : shiftDariJam(tgl.jam),
+      shift: /^siang$/i.test(clean(r.H)) ? "Siang" : /^malam$/i.test(clean(r.H)) ? "Malam" : shiftDariJam(tgl.jam),
       lokasi: clean(r.J),
       tindakan: clean(r.L),
       respon: clean(r.M),
