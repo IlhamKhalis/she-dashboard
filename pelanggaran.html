@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Pelanggaran — PT KACEBE MURNI TRANSPORT</title>
+<meta name="description" content="Dashboard Pelanggaran SHE PT KACEBE MURNI TRANSPORT: total pelanggaran per bulan, tren per minggu, jenis pelanggaran, shift, driver yang sering melanggar, sebaran lokasi, grup unit, dan tren mingguan pelanggaran yang sering terjadi.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="config.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">SHE</div>
+    <div>
+      <h1>Dashboard Keselamatan Kerja</h1>
+      <p>PT KACEBE MURNI TRANSPORT</p>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Halaman dashboard">
+    <a href="index.html">Dashboard Kecelakaan</a>
+    <a href="pelanggaran.html" class="active" aria-current="page">Dashboard Pelanggaran</a>
+    <a href="input.html">Input Data</a>
+  </nav>
+  <div class="topmeta">
+    <span class="status" id="status">memuat data…</span>
+    <button class="btn" id="refresh" type="button">Muat ulang</button>
+  </div>
+</header>
+
+<div class="filters">
+  <label>Tahun
+    <select id="f-tahun"><option value="">Semua</option></select>
+  </label>
+  <label>Dari
+    <input type="date" id="f-from">
+  </label>
+  <label>Sampai
+    <input type="date" id="f-to">
+  </label>
+  <label>Jenis Pelanggaran
+    <select id="f-jenis"><option value="">Semua</option></select>
+  </label>
+  <label>Grup Unit
+    <select id="f-grup"><option value="">Semua</option></select>
+  </label>
+  <label>Shift
+    <select id="f-shift"><option value="">Semua</option></select>
+  </label>
+  <button class="btn" id="f-reset" type="button">Reset</button>
+</div>
+
+<main>
+  <div class="notice" id="notice" hidden></div>
+
+  <section class="kpis kpis-2">
+    <div class="kpi red">
+      <span>Total Pelanggaran</span>
+      <b id="k-total">–</b>
+      <small id="k-total-sub">seluruh jenis pelanggaran</small>
+      <div class="spark" id="sp-total"></div>
+    </div>
+    <div class="kpi amber">
+      <span>DRIVER MELANGGAR</span>
+      <b id="k-driver">–</b>
+      <small id="k-driver-sub">pengemudi unik</small>
+      <div class="spark" id="sp-driver"></div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card w12">
+      <h2>Total Pelanggaran</h2>
+      <div class="chart" id="c-bulanan"></div>
+    </div>
+
+    <div class="card w12 teal">
+      <h2>Tren Pelanggaran Per Minggu</h2>
+      <div class="chart" id="c-weekly"></div>
+    </div>
+
+    <div class="card w12 red">
+      <h2>Berdasarkan Jenis Pelanggaran</h2>
+      <div class="chart tall" id="c-jenis"></div>
+    </div>
+
+    <div class="card w4 amber">
+      <h2>Berdasarkan Shift</h2>
+      <div class="chart tall" id="c-shift"></div>
+    </div>
+
+    <div class="card w8">
+      <h2>Jenis Kejadian Berdasarkan Shift</h2>
+      <div class="chart tall" id="c-jenis-shift"></div>
+    </div>
+
+    <div class="card w12 red">
+      <h2>Driver yang Sering Melanggar</h2>
+      <div class="chart" id="c-driver"></div>
+    </div>
+
+    <div class="card w12">
+      <div class="map" id="map"></div>
+      <div class="map-legend" id="map-legend"></div>
+    </div>
+
+    <div class="card w12">
+      <h2>Berdasarkan Grup Unit</h2>
+      <div class="chart" id="c-grup"></div>
+    </div>
+
+    <div class="card w12 amber">
+      <h2 id="h-kejadian">Pelanggaran Berdasarkan Jenis Kejadian</h2>
+      <div class="chart tall" id="c-kejadian"></div>
+    </div>
+
+    <div class="card w12 teal">
+      <h2>Tren Per Minggu Pelanggaran yang Sering Terjadi</h2>
+      <div class="sm-grid" id="sm-sering"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span id="f-meta">Sumber data: —</span>
+  <span>Dashboard Keselamatan Kerja (SHE) · PT KACEBE MURNI TRANSPORT</span>
+</footer>
+
+<div class="loading" id="loading">Memuat data…</div>
+
+<script src="assets/pelanggaran.js"></script>
+</body>
+</html>

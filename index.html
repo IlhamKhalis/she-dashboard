@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard SHE — PT KACEBE MURNI TRANSPORT</title>
+<meta name="description" content="Dashboard Keselamatan Kerja (SHE) PT KACEBE MURNI TRANSPORT: tren kecelakaan, Accident Ratio & Severity Index (PM 85/2018), dan analisis perilaku pengemudi.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="assets/styles.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+<script src="config.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">SHE</div>
+    <div>
+      <h1>Dashboard Keselamatan Kerja</h1>
+      <p>PT KACEBE MURNI TRANSPORT</p>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Halaman dashboard">
+    <a href="index.html" class="active" aria-current="page">Dashboard Kecelakaan</a>
+    <a href="pelanggaran.html">Dashboard Pelanggaran</a>
+    <a href="input.html">Input Data</a>
+  </nav>
+  <div class="topmeta">
+    <span class="status" id="status">memuat data…</span>
+    <button class="btn" id="refresh" type="button">Muat ulang</button>
+  </div>
+</header>
+
+<div class="filters">
+  <label>Tahun
+    <select id="f-tahun"><option value="">Semua</option></select>
+  </label>
+  <label>Dari
+    <input type="date" id="f-from">
+  </label>
+  <label>Sampai
+    <input type="date" id="f-to">
+  </label>
+  <label>Jenis
+    <select id="f-jenis">
+      <option value="">Semua</option>
+      <option value="Lalu Lintas">Lalu Lintas</option>
+      <option value="Non Lalu Lintas">Non Lalu Lintas</option>
+    </select>
+  </label>
+  <label>Bus
+    <select id="f-bus"><option value="">Semua</option></select>
+  </label>
+  <label>Kategori
+    <select id="f-kategori">
+      <option value="">Semua</option>
+      <option value="Ringan">Ringan</option>
+      <option value="Sedang">Sedang</option>
+      <option value="Berat">Berat</option>
+      <option value="Near Miss">Near Miss</option>
+    </select>
+  </label>
+  <button class="btn" id="f-reset" type="button">Reset</button>
+</div>
+
+<main>
+  <section class="kpis kpis-3">
+    <div class="kpi red">
+      <span>Total Kecelakaan</span>
+      <b id="k-total">–</b>
+      <small id="k-total-sub">seluruh jenis insiden</small>
+      <div class="spark" id="sp-total"></div>
+    </div>
+    <div class="kpi">
+      <span>Total Kecelakaan Lalu Lintas</span>
+      <b id="k-lalin">–</b>
+      <small id="k-lalin-sub">insiden di jalan</small>
+      <div class="spark" id="sp-lalin"></div>
+    </div>
+    <div class="kpi amber">
+      <span>Total Kecelakaan Lalin (Berat)</span>
+      <b id="k-berat">–</b>
+      <small id="k-berat-sub">kategori berat</small>
+      <div class="spark" id="sp-berat"></div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card w6">
+      <h2>Accident Ratio by Per Month</h2>
+      <div class="chart" id="c-ar-month"></div>
+    </div>
+
+    <div class="card w6 red">
+      <h2>Severity Index by Per Month</h2>
+      <div class="chart" id="c-si-month"></div>
+    </div>
+
+    <div class="card w6">
+      <h2>Accident Ratio by Year to Date</h2>
+      <div class="chart" id="c-ar-ytd"></div>
+    </div>
+
+    <div class="card w6 red">
+      <h2>Severity Index by Year to Date</h2>
+      <div class="chart" id="c-si-ytd"></div>
+    </div>
+
+    <div class="card w8 teal">
+      <h2>Tren Kecelakaan Lalu Lintas Per Minggu</h2>
+      <div class="chart tall" id="c-weekly"></div>
+    </div>
+
+    <div class="card w4">
+      <h2>Kecelakaan Lalu Lintas</h2>
+      <div class="chart tall" id="c-lalin-month"></div>
+    </div>
+
+    <div class="card w6 red">
+      <h2>Total Kecelakaan</h2>
+      <div class="chart" id="c-total-jenis"></div>
+    </div>
+
+    <div class="card w6 teal">
+      <h2>Kategori Kecelakaan</h2>
+      <div class="chart" id="c-kategori"></div>
+    </div>
+
+    <div class="card w6">
+      <h2>Berdasarkan Penyebab Umum</h2>
+      <div class="chart" id="c-penyebab"></div>
+    </div>
+
+    <div class="card w6 red">
+      <h2>Tren Kecelakaan Lalin Akibat TTA Driver</h2>
+      <div class="chart" id="c-tta"></div>
+    </div>
+
+    <div class="card w6">
+      <h2>Berdasarkan Perilaku Tidak Aman Driver</h2>
+      <div class="chart" id="c-perilaku"></div>
+    </div>
+
+    <div class="card w6">
+      <h2>Detail Lokasi Kecelakaan</h2>
+      <div class="chart" id="c-lokasi-jenis"></div>
+    </div>
+
+    <div class="card w6">
+      <h2>Lokasi Kecelakaan</h2>
+      <div class="chart" id="c-lokasi"></div>
+    </div>
+
+    <div class="card w6">
+      <h2>Berdasarkan Masa Kerja Driver</h2>
+      <div class="chart" id="c-tenure"></div>
+    </div>
+
+    <div class="card w6">
+      <h2>Berdasarkan Usia Driver</h2>
+      <div class="chart" id="c-usia"></div>
+    </div>
+
+    <div class="card w12">
+      <h2>Tren Kecelakaan Berdasarkan Masa Kerja Driver</h2>
+      <div class="chart tall" id="c-tenure-trend"></div>
+    </div>
+
+    <div class="card w12">
+      <h2>Berdasarkan Nama Pengemudi</h2>
+      <div class="chart tall" id="c-driver"></div>
+    </div>
+
+    <div class="card w12">
+      <h2>Berdasarkan Nickname Bus</h2>
+      <div class="chart tall" id="c-bus"></div>
+    </div>
+
+    <div class="card w12">
+      <h2>Hari Kecelakaan and Hari Bebas Kecelakaan</h2>
+      <div class="chart tall" id="c-hari"></div>
+    </div>
+
+    <div class="card w12">
+      <h2>Korelasi Pelanggaran Driver vs Insiden</h2>
+      <div class="chart tall" id="c-korelasi"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span id="f-meta">Sumber data: —</span>
+  <span>Dashboard Keselamatan Kerja (SHE) · PT KACEBE MURNI TRANSPORT</span>
+</footer>
+
+<div class="loading" id="loading">Memuat data…</div>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

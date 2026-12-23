@@ -1,0 +1,17 @@
+# kredensial & file lokal
+api/config.php
+
+# file SQL hasil generate (buat ulang dengan --sql)
+data/import.sql
+data/import-pelanggaran.sql
+
+# arsip mentah yang tidak perlu ikut repo
+data/raw/*.zip
+node_modules/
+.DS_Store
+Thumbs.db
+
+# dokumen internal berisi data pribadi — tetap di folder lokal, tidak ikut repo publik
+ringkasan-driver-zakaria-maskur*
+ringkasan-data-control-room*
+materi-safety-talk*

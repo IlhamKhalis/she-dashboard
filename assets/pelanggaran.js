@@ -1,0 +1,783 @@
+/* Dashboard Pelanggaran (SHE) — logika data & grafik.
+   Sumber: sheet "Sheet1" pada spreadsheet Pelanggaran (lihat scripts/build-pelanggaran.mjs),
+   hasil olahannya ada di data/pelanggaran.json / API api/pelanggaran.php.
+   Semua agregasi dihitung di browser. Susunan kartu mengikuti halaman
+   "Dashboard Pelanggaran" di Looker Studio: hanya baris berklasifikasi
+   "Pelanggaran" (baris insiden/kejadian lain tidak dihitung). */
+(function () {
+  "use strict";
+
+  var CFG = window.SHE_CONFIG || {};
+  var nf = new Intl.NumberFormat("id-ID");
+
+  var RED = "#d93025";
+  var AMBER = "#f9ab00";
+  var DARK = "#202124";
+  var GREEN = "#188038";
+  var BLUE = "#1a73e8";
+  var SLATE = "#94a3b8";
+
+  var SHIFT_ORDER = ["Siang", "Malam"];
+  var SHIFT_COLOR = { "Siang": AMBER, "Malam": DARK, "Tidak diketahui": SLATE };
+  var MONTH_COLOR = ["#1a73e8", "#d93025", "#f9ab00", "#188038", "#9334e6", "#e8710a", "#12b5cb", "#d01884", "#7cb342", "#5f6368", "#8e24aa", "#00897b"];
+  var GROUP_COLOR = ["#d93025", "#1a73e8", "#f9ab00", "#188038", "#9334e6", "#e8710a", "#12b5cb", "#d01884", "#5f6368", "#7cb342", "#8e24aa", "#00897b", "#c5221f", "#3949ab", "#3949ab"];
+
+  var BULAN_PENDEK = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  var BULAN_PANJANG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+  // Jenis yang sebenarnya insiden/kejadian lain (bukan pelanggaran) — cadangan bila data belum punya kolom klasifikasi
+  var BUKAN_PELANGGARAN = [
+    "insiden minor", "trouble", "kaca pecah", "accident", "barang hilang",
+    "laporan dari crew", "pelemparan batu", "laporan pihak ketiga",
+    "posisi tidak nyaman", "lainnya", "berhenti lama", "dms/dc error",
+    "pertikaian", "cekcok / adu mulut", "tidak diketahui", "crew sakit",
+    "terkena lemparan", "terkena kendaraan lain", "snack hilang",
+    "indikasi paket gelap", "penumpang meninggal",
+  ];
+
+  // Koordinat perkiraan untuk peta (berdasarkan nama kota/kabupaten di teks LOKASI)
+  var GEO = {
+    "denpasar": [-8.65, 115.2167], "gilimanuk": [-8.1667, 114.4333], "melaya": [-8.2, 114.5],
+    "jembrana": [-8.3, 114.6], "tabanan": [-8.5167, 115.1333], "singaraja": [-8.1167, 115.0833],
+    "buleleng": [-8.15, 115.0], "kuta": [-8.7167, 115.1667], "gianyar": [-8.5333, 115.3167],
+    "klungkung": [-8.5333, 115.4], "karangasem": [-8.45, 115.6], "amlapura": [-8.45, 115.6],
+    "bangli": [-8.45, 115.35], "badung": [-8.6, 115.2], "mengwi": [-8.55, 115.17],
+    "abiansemal": [-8.55, 115.2], "ubud": [-8.5, 115.2667], "sanur": [-8.6833, 115.2667],
+    "mataram": [-8.5833, 116.1167], "lombok": [-8.5833, 116.1167],
+    "surabaya": [-7.2575, 112.7521], "sidoarjo": [-7.45, 112.7], "gresik": [-7.15, 112.65],
+    "malang": [-7.9667, 112.6333], "pasuruan": [-7.65, 112.9], "probolinggo": [-7.75, 113.2167],
+    "ketapang": [-7.75, 113.2167], "banyuwangi": [-8.2167, 114.3667], "jember": [-8.1667, 113.7],
+    "lumajang": [-8.1333, 113.2167], "bondowoso": [-7.9167, 113.8167], "situbondo": [-7.7, 114.0],
+    "madura": [-7.0, 113.0], "bangkalan": [-7.0, 112.75], "sampang": [-7.2, 113.25],
+    "pamekasan": [-7.15, 113.5], "sumenep": [-7.0, 113.85], "blitar": [-8.1, 112.1667],
+    "kediri": [-7.8167, 112.0167], "tulungagung": [-8.0667, 111.9], "trenggalek": [-8.05, 111.7],
+    "ponorogo": [-7.8667, 111.4667], "madiun": [-7.6333, 111.5], "ngawi": [-7.4, 111.45],
+    "magetan": [-7.65, 111.3333], "jombang": [-7.55, 112.2333], "mojokerto": [-7.4667, 112.4333],
+    "kertosono": [-7.6, 112.1], "nganjuk": [-7.6, 111.9], "lamongan": [-7.1167, 112.4],
+    "tuban": [-6.9, 112.05], "bojonegoro": [-7.15, 111.8833], "pacitan": [-8.2, 111.1],
+    "surakarta": [-7.5667, 110.8167], "solo": [-7.5667, 110.8167], "krian": [-7.4, 112.58],
+    "semarang": [-6.9667, 110.4167], "kudus": [-6.8, 110.8333], "pati": [-6.75, 111.0333],
+    "rembang": [-6.7, 111.3333], "demak": [-6.8833, 110.6333], "kendal": [-7.0167, 110.2],
+    "pekalongan": [-6.8833, 109.6667], "tegal": [-6.8667, 109.1333], "brebes": [-6.8667, 109.05],
+    "pemalang": [-6.9, 109.3833], "cirebon": [-6.7333, 108.55], "indramayu": [-6.3333, 108.3167],
+    "subang": [-6.5667, 107.7667], "purwokerto": [-7.4333, 109.2333], "banyumas": [-7.45, 109.2],
+    "kebumen": [-7.6667, 109.65], "purworejo": [-7.7, 110.0], "magelang": [-7.4667, 110.2167],
+    "temanggung": [-7.3167, 110.1667], "wonosobo": [-7.3667, 109.9], "banjarnegara": [-7.4, 109.6833],
+    "purbalingga": [-7.3833, 109.3667], "cilacap": [-7.7333, 109.0], "grobogan": [-7.1, 110.9],
+    "blora": [-6.9667, 111.4167], "jepara": [-6.5833, 110.6667], "sragen": [-7.4333, 111.0167],
+    "karanganyar": [-7.6, 110.95], "sukoharjo": [-7.6833, 110.8333], "wonogiri": [-7.8, 110.9167],
+    "klaten": [-7.7, 110.6], "boyolali": [-7.5333, 110.6], "salatiga": [-7.3167, 110.5],
+    "batang": [-6.9, 109.7333],
+    "jakarta": [-6.2088, 106.8456], "bekasi": [-6.2383, 106.9756], "karawang": [-6.3, 107.3],
+    "cikampek": [-6.4167, 107.45], "purwakarta": [-6.55, 107.45], "bandung": [-6.9175, 107.6191],
+    "cimahi": [-6.87, 107.54], "lampung": [-5.45, 105.2667], "bandar lampung": [-5.4292, 105.261],
+    "bakauheni": [-5.8667, 105.75], "merak": [-6.0, 106.0], "serang": [-6.1167, 106.15],
+    "tangerang": [-6.1783, 106.6319], "depok": [-6.4, 106.8167], "bogor": [-6.6, 106.8],
+    "palembang": [-2.9761, 104.7754], "ogan komering ilir": [-3.2, 104.8], "sumatera selatan": [-3.3, 104.5],
+    "garut": [-7.2, 107.9], "tasikmalaya": [-7.3274, 108.2207], "ciamis": [-7.3333, 108.35],
+    "banjar": [-7.3667, 108.5333], "kroya": [-7.6333, 109.25], "sumpyuh": [-7.3, 109.1],
+    "ajibarang": [-7.4, 109.05], "bumiayu": [-7.25, 109.0], "slawi": [-6.9833, 109.1333],
+    "ketanggungan": [-6.95, 108.8833], "losari": [-6.85, 108.8], "klampis": [-6.9, 112.9],
+    "ngemplak": [-7.35, 110.7], "jawa timur": [-7.5361, 112.2384], "jawa tengah": [-7.1509, 110.1403],
+    "jawa barat": [-6.9147, 107.6098], "jawa": [-7.3, 110.0], "bali": [-8.4, 115.2],
+  };
+  var GEO_KEYS = Object.keys(GEO).sort(function (a, b) { return b.length - a.length; });
+
+  var $ = function (id) { return document.getElementById(id); };
+  var charts = {};
+
+  function chart(id) {
+    if (!charts[id]) charts[id] = echarts.init($(id), null, { renderer: "canvas" });
+    return charts[id];
+  }
+
+  /* ---------------- Alias kolom ---------------- */
+  var ALIAS = {
+    id: ["id", "no", "kode"],
+    tanggal: ["tanggal", "date", "tgl", "tanggal kejadian"],
+    jam: ["jam", "time", "waktu"],
+    driver: ["driver", "nama_driver", "driver melanggar", "nama driver", "nama orang terlibat"],
+    grupUnit: ["grup_unit", "grup unit", "grup", "unit"],
+    bus: ["bus", "nickname_bus", "nama_unit", "nama unit", "jenis/type"],
+    jenis: ["jenis_pelanggaran", "jenis pelanggaran", "jenis kejadian", "jenis"],
+    kejadian: ["jenis_kejadian", "kategori kejadian", "kejadian"],
+    klasifikasi: ["klasifikasi", "klasifikasi_kejadian", "kategori_klasifikasi"],
+    shift: ["shift", "sif"],
+    lokasi: ["lokasi"],
+    tindakan: ["tindakan"],
+    respon: ["respon", "respons"],
+    keterangan: ["keterangan", "catatan"],
+  };
+
+  function lowerKeys(raw) {
+    var map = {};
+    Object.keys(raw).forEach(function (k) { map[k.toLowerCase().trim()] = raw[k]; });
+    return map;
+  }
+
+  function pickField(map, field) {
+    var keys = ALIAS[field] || [field];
+    for (var i = 0; i < keys.length; i++) {
+      var v = map[keys[i]];
+      if (v !== undefined && v !== null && String(v).trim() !== "") return v;
+    }
+    return "";
+  }
+
+  function toDate(v) {
+    if (!v) return "";
+    var s = String(v).trim();
+    var m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);
+    if (m) {
+      var a = +m[1], b = +m[2];
+      if (a > 12 && b <= 12) { var t = a; a = b; b = t; }
+      if (a >= 1 && a <= 12 && b >= 1 && b <= 31) return m[3] + "-" + String(a).padStart(2, "0") + "-" + String(b).padStart(2, "0");
+    }
+    m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+    return "";
+  }
+
+  function normShift(v) {
+    var s = String(v || "").trim().toLowerCase();
+    if (s.indexOf("siang") > -1) return "Siang";
+    if (s.indexOf("malam") > -1) return "Malam";
+    if (s.indexOf("pagi") > -1) return "Pagi";
+    return "Tidak diketahui";
+  }
+
+  function cleanName(v) {
+    var s = String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+    if (!s || s === "-") return "Tidak diketahui";
+    return s;
+  }
+
+  function isPelanggaran(jenisRaw, klasRaw) {
+    var k = String(klasRaw || "").trim().toLowerCase();
+    if (k) return k === "pelanggaran";
+    return BUKAN_PELANGGARAN.indexOf(String(jenisRaw || "").trim().toLowerCase()) === -1;
+  }
+
+  /* ---------------- Normalisasi ---------------- */
+  function normalize(payload) {
+    var rowsIn = Array.isArray(payload) ? payload : payload.rows || payload.data || [];
+    var all = rowsIn.map(function (raw, i) {
+      var m = lowerKeys(raw);
+      var tgl = toDate(pickField(m, "tanggal"));
+      var jenis = String(pickField(m, "jenis") || "Tidak diketahui").trim();
+      var kejadian = String(pickField(m, "kejadian") || "").trim();
+      if (!kejadian) kejadian = kategoriKejadian(jenis);
+      var klas = String(pickField(m, "klasifikasi") || "").trim();
+      return {
+        id: String(pickField(m, "id") || i),
+        tanggal: tgl,
+        bulan: tgl.slice(0, 7),
+        jam: String(pickField(m, "jam") || "").trim(),
+        driver: cleanName(pickField(m, "driver")),
+        grupUnit: String(pickField(m, "grupUnit") || "Tidak diketahui").replace(/\s+/g, " ").trim() || "Tidak diketahui",
+        bus: String(pickField(m, "bus") || "Tidak diketahui").trim(),
+        jenis: jenis,
+        kejadian: kejadian,
+        shift: normShift(pickField(m, "shift")),
+        lokasi: String(pickField(m, "lokasi") || "").trim(),
+        tindakan: String(pickField(m, "tindakan") || "").trim(),
+        pelanggaran: isPelanggaran(jenis, klas),
+      };
+    }).filter(function (r) { return r.tanggal; });
+    // Hanya pelanggaran (baris insiden/kejadian lain tidak ditampilkan, sama seperti Looker)
+    var rows = all.filter(function (r) { return r.pelanggaran; });
+    rows.sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : a.tanggal > b.tanggal ? 1 : 0; });
+    return { rows: rows, totalMentah: all.length, meta: (payload && payload.meta) || {} };
+  }
+
+  function kategoriKejadian(detail) {
+    var s = String(detail || "").toLowerCase();
+    if (s.indexOf("kamera") > -1) return "Kamera / DMS";
+    if (/menggunakan hp|bermain hp|menelepon|merokok|menguap|mata terpejam|mengantuk|seragam|posisi tidak nyaman/.test(s)) return "Perilaku Driver";
+    if (/membahayakan|perlambatan|bahu jalan|lampu merah|headway|forward collision/.test(s)) return "Cara Berkendara";
+    if (/accident|incident|insiden minor|trouble|kaca pecah|pelemparan|barang hilang|laporan/.test(s)) return "Insiden / Kecelakaan";
+    return "Lainnya";
+  }
+
+  /* ---------------- Pemuat data ---------------- */
+  function loadData() {
+    var urls = [];
+    if (CFG.apiPelanggaranUrl) urls.push({ url: CFG.apiPelanggaranUrl, label: "MySQL (API)" });
+    urls.push({ url: CFG.pelanggaranUrl || "data/pelanggaran.json", label: "file JSON" });
+    var i = 0;
+    function next() {
+      if (i >= urls.length) return Promise.reject(new Error("Semua sumber data gagal dimuat."));
+      var src = urls[i++];
+      return fetch(src.url, { cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (json) { json.__source = src.label; return json; })
+        .catch(function () { return next(); });
+    }
+    return next();
+  }
+
+  /* ---------------- Util ---------------- */
+  function countBy(rows, fn) {
+    var m = new Map();
+    rows.forEach(function (r) {
+      var k = fn(r);
+      if (k === "" || k == null) return;
+      m.set(k, (m.get(k) || 0) + 1);
+    });
+    return Array.from(m.entries()).sort(function (a, b) { return b[1] - a[1]; });
+  }
+
+  function isoWeekNum(dstr) {
+    var d = new Date(dstr + "T00:00:00Z");
+    var day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - day);
+    var ys = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil(((d - ys) / 86400000 + 1) / 7);
+  }
+
+  function monthAxis(m, multi) {
+    var p = m.split("-");
+    var nm = BULAN_PENDEK[parseInt(p[1], 10) - 1];
+    return multi ? nm + " '" + p[0].slice(2) : nm;
+  }
+
+  function monthName(m) {
+    return BULAN_PANJANG[parseInt(m.split("-")[1], 10) - 1];
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function findCoord(lokasi) {
+    var s = String(lokasi || "").toLowerCase();
+    if (!s) return null;
+    for (var i = 0; i < GEO_KEYS.length; i++) {
+      if (s.indexOf(GEO_KEYS[i]) > -1) return GEO[GEO_KEYS[i]];
+    }
+    return null;
+  }
+
+  var AXIS = {
+    axisLine: { lineStyle: { color: "#cbd5e1" } },
+    axisTick: { show: false },
+    axisLabel: { color: "#64748b", fontSize: 11 },
+    splitLine: { lineStyle: { color: "#eef2f6" } },
+  };
+  var GRID = { left: 10, right: 16, top: 30, bottom: 6, containLabel: true };
+  var TOOLTIP = {
+    trigger: "axis", axisPointer: { type: "shadow" },
+    backgroundColor: "rgba(15,23,42,.94)", borderWidth: 0, borderRadius: 10, padding: [8, 12],
+    textStyle: { color: "#fff", fontSize: 12 },
+    extraCssText: "border-radius:10px;box-shadow:0 12px 28px -10px rgba(15,23,42,.45);",
+  };
+  var LEGEND = { top: 0, left: 0, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 11, color: "#475569" } };
+
+  function emptyGraphic(id, text) {
+    chart(id).setOption({
+      series: [],
+      xAxis: { show: false }, yAxis: { show: false },
+      legend: { show: false },
+      graphic: [{ type: "text", left: "center", top: "middle", style: { text: text || "Tidak ada data", fill: "#94a3b8", fontSize: 12 } }],
+    }, true);
+  }
+
+  function sparkline(id, vals, color) {
+    chart(id).setOption({
+      animation: false,
+      grid: { left: 0, right: 0, top: 5, bottom: 2 },
+      xAxis: { type: "category", show: false, data: vals.map(function (_, i) { return i; }) },
+      yAxis: { type: "value", show: false, min: 0 },
+      series: [{
+        type: "line", data: vals, smooth: true, symbol: "none",
+        lineStyle: { width: 1.8, color: color },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: color + "55" }, { offset: 1, color: color + "05" }]) },
+      }],
+    }, true);
+  }
+
+  // Kolom vertikal (satu seri) dengan label di atas batang
+  function columnChart(id, entries, opt) {
+    opt = opt || {};
+    if (!entries.length) { emptyGraphic(id); return; }
+    var many = entries.length > 10;
+    chart(id).setOption({
+      grid: Object.assign({}, GRID, opt.grid || {}),
+      tooltip: TOOLTIP,
+      xAxis: {
+        type: "category",
+        data: entries.map(function (d) { return String(d[0]); }),
+        axisLine: AXIS.axisLine, axisTick: { show: false },
+        axisLabel: {
+          color: "#475569", fontSize: opt.fontSize || 11,
+          interval: 0, rotate: opt.rotate || 0, hideOverlap: false,
+        },
+      },
+      yAxis: { type: "value", minInterval: 1, axisLine: { show: false }, axisTick: { show: false }, axisLabel: AXIS.axisLabel, splitLine: AXIS.splitLine },
+      series: [{
+        type: "bar", barMaxWidth: opt.barMaxWidth || 34,
+        data: entries.map(function (d, i) {
+          var c = opt.colorFn ? opt.colorFn(d[0], i) : (opt.color || RED);
+          return { value: d[1], itemStyle: { color: c, borderRadius: [4, 4, 0, 0] } };
+        }),
+        label: { show: opt.label !== false, position: "top", fontSize: opt.labelSize || 10, color: "#475569", fontWeight: 600, formatter: function (p) { return p.value > 0 ? p.value : ""; } },
+      }],
+    }, true);
+  }
+
+  /* ---------------- State ---------------- */
+  var DATA = { rows: [], meta: {}, totalMentah: 0 };
+  var state = { from: "", to: "", tahun: "", jenis: "", grup: "", shift: "" };
+
+  function matchNonDate(r) {
+    if (state.jenis && r.jenis !== state.jenis) return false;
+    if (state.grup && r.grupUnit !== state.grup) return false;
+    if (state.shift && r.shift !== state.shift) return false;
+    return true;
+  }
+
+  function filtered() {
+    return DATA.rows.filter(function (r) {
+      if (state.from && r.tanggal < state.from) return false;
+      if (state.to && r.tanggal > state.to) return false;
+      return matchNonDate(r);
+    });
+  }
+
+  /* ---------------- Peta (Leaflet) ---------------- */
+  var map = null, markerLayer = null, mapReady = false;
+
+  function initMap() {
+    if (mapReady || typeof L === "undefined") return;
+    map = L.map("map", { scrollWheelZoom: false });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "&copy; OpenStreetMap",
+    }).addTo(map);
+    markerLayer = L.layerGroup().addTo(map);
+    map.setView([-7.5, 112.5], 6);
+    mapReady = true;
+    setTimeout(function () { if (map) map.invalidateSize(); }, 250);
+  }
+
+  function renderMap(rows) {
+    var el = $("map"), legendEl = $("map-legend");
+    if (typeof L === "undefined") {
+      legendEl.innerHTML = "";
+      el.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#64748b;font-size:12px">Pustaka peta tidak tersedia</div>';
+      return;
+    }
+    initMap();
+    markerLayer.clearLayers();
+    var groupEntries = countBy(rows, function (r) { return r.grupUnit; });
+    var colorMap = {};
+    var legendHtml = "";
+    groupEntries.forEach(function (d, i) {
+      var isUnknown = d[0] === "Tidak diketahui";
+      var c = isUnknown ? SLATE : GROUP_COLOR[i % GROUP_COLOR.length];
+      colorMap[d[0]] = c;
+      legendHtml += '<span><i style="background:' + c + '"></i>' + esc(d[0]) + " (" + nf.format(d[1]) + ")</span>";
+    });
+    legendEl.innerHTML = legendHtml || '<span style="color:#94a3b8">Tidak ada lokasi</span>';
+
+    var bounds = [];
+    rows.forEach(function (r) {
+      var c = findCoord(r.lokasi);
+      if (!c) return;
+      bounds.push(c);
+      var color = colorMap[r.grupUnit] || SLATE;
+      L.circleMarker(c, { radius: 5, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: 0.85 })
+        .bindPopup(
+          "<b>" + esc(r.jenis) + "</b><br>" +
+          esc(r.tanggal) + (r.jam ? " " + esc(r.jam) : "") + "<br>" +
+          "Driver: " + esc(r.driver) + "<br>" +
+          "Grup: " + esc(r.grupUnit) + (r.bus && r.bus !== "Tidak diketahui" ? " · Unit: " + esc(r.bus) : "") +
+          (r.lokasi ? "<br><span style='color:#64748b'>" + esc(r.lokasi) + "</span>" : "")
+        )
+        .addTo(markerLayer);
+    });
+    if (bounds.length) {
+      map.fitBounds(L.latLngBounds(bounds), { padding: [24, 24], maxZoom: 10 });
+      setTimeout(function () { if (map) map.invalidateSize(); }, 100);
+    }
+  }
+
+  /* ---------------- Render ---------------- */
+  function render() {
+    var rows = filtered();
+    var years = Array.from(new Set(rows.map(function (r) { return r.tanggal.slice(0, 4); }))).sort();
+    var curYear = state.tahun || (years.length ? years[years.length - 1] : (DATA.defaultYear || ""));
+    var multiYear = years.length > 1;
+    var months = state.tahun
+      ? (function () { var a = []; for (var m = 1; m <= 12; m++) a.push(state.tahun + "-" + String(m).padStart(2, "0")); return a; })()
+      : Array.from(new Set(rows.map(function (r) { return r.bulan; }))).sort();
+    var monthType = multiYear && !state.tahun;
+
+    /* --- KPI + sparkline --- */
+    var knownDrivers = rows.filter(function (r) { return r.driver !== "Tidak diketahui"; });
+    var driverCount = new Set(knownDrivers.map(function (r) { return r.driver; })).size;
+    var uniqPerMonth = function (m) {
+      return new Set(knownDrivers.filter(function (r) { return r.bulan === m; }).map(function (r) { return r.driver; })).size;
+    };
+    $("k-total").textContent = nf.format(rows.length);
+    $("k-total-sub").textContent = "dari " + nf.format(months.length) + " bulan" + (state.tahun ? " · tahun " + state.tahun : "");
+    $("k-driver").textContent = nf.format(driverCount);
+    $("k-driver-sub").textContent = rows.length ? Math.round(driverCount / rows.length * 100) + "% dari total pelanggaran" : "pengemudi unik";
+    sparkline("sp-total", months.map(function (m) { return rows.filter(function (r) { return r.bulan === m; }).length; }), RED);
+    sparkline("sp-driver", months.map(uniqPerMonth), AMBER);
+
+    /* --- 1. Total Pelanggaran (per bulan) --- */
+    columnChart("c-bulanan", months.map(function (m) {
+      return [monthAxis(m, monthType), rows.filter(function (r) { return r.bulan === m; }).length];
+    }), { color: RED, barMaxWidth: 38, rotate: monthType ? 0 : 0, fontSize: 11 });
+
+    /* --- 2. Tren Pelanggaran Per Minggu (tahun berjalan vs tahun sebelumnya) --- */
+    var weekCats = [];
+    for (var w = 1; w <= 52; w++) weekCats.push(String(w));
+    var prevYear = curYear ? String(Number(curYear) - 1) : "";
+    function weeklyCounts(list, year) {
+      var arr = weekCats.map(function () { return 0; });
+      list.forEach(function (r) {
+        if (r.tanggal.slice(0, 4) !== year) return;
+        var wn = isoWeekNum(r.tanggal);
+        if (wn >= 1 && wn <= 52) arr[wn - 1]++;
+      });
+      return arr;
+    }
+    var curRows = rows.filter(function (r) { return r.tanggal.slice(0, 4) === curYear; });
+    var prevRows = DATA.rows.filter(function (r) { return r.tanggal.slice(0, 4) === prevYear && matchNonDate(r); });
+    var curWeek = weeklyCounts(curRows, curYear);
+    var prevWeek = weeklyCounts(prevRows, prevYear);
+    var hasPrev = prevRows.length > 0;
+    chart("c-weekly").setOption({
+      grid: { left: 10, right: 14, top: 36, bottom: 6, containLabel: true },
+      tooltip: TOOLTIP,
+      legend: Object.assign({}, LEGEND),
+      xAxis: {
+        type: "category", data: weekCats, boundaryGap: false,
+        axisLine: AXIS.axisLine, axisTick: { show: false },
+        axisLabel: Object.assign({}, AXIS.axisLabel, { interval: 3 }),
+      },
+      yAxis: [
+        { type: "value", minInterval: 1, axisLine: { show: false }, axisTick: { show: false }, axisLabel: AXIS.axisLabel, splitLine: AXIS.splitLine },
+        { type: "value", minInterval: 1, axisLine: { show: false }, axisTick: { show: false }, axisLabel: AXIS.axisLabel, splitLine: { show: false } },
+      ],
+      series: [
+        {
+          name: "Pelanggaran " + curYear, type: "line", smooth: true, symbol: "none",
+          data: curWeek, yAxisIndex: 0,
+          lineStyle: { width: 2.4, color: RED }, itemStyle: { color: RED },
+          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(217,48,37,.35)" }, { offset: 1, color: "rgba(217,48,37,.03)" }]) },
+        },
+        {
+          name: "Pelanggaran " + prevYear, type: "line", smooth: true, symbol: "none",
+          data: hasPrev ? prevWeek : weekCats.map(function () { return null; }),
+          yAxisIndex: 1,
+          lineStyle: { width: 2.2, color: AMBER }, itemStyle: { color: AMBER },
+          connectNulls: false,
+        },
+      ],
+    }, true);
+
+    /* --- 3. Berdasarkan Jenis Pelanggaran --- */
+    var jenisEntries = countBy(rows, function (r) { return r.jenis; });
+    columnChart("c-jenis", jenisEntries, {
+      color: RED, barMaxWidth: 30, rotate: 32, fontSize: 10, label: true, labelSize: 10,
+      grid: { bottom: 10 },
+    });
+
+    /* --- 4. Berdasarkan Shift (donut) --- */
+    var shiftCounts = countBy(rows, function (r) { return r.shift; });
+    var shiftEntries = shiftCounts.slice().sort(function (a, b) {
+      var ia = SHIFT_ORDER.indexOf(a[0]), ib = SHIFT_ORDER.indexOf(b[0]);
+      if (ia < 0) ia = 9; if (ib < 0) ib = 9;
+      return ia - ib;
+    });
+    if (!rows.length) {
+      emptyGraphic("c-shift");
+    } else {
+      chart("c-shift").setOption({
+        tooltip: { trigger: "item", backgroundColor: "rgba(15,23,42,.94)", borderWidth: 0, borderRadius: 10, padding: [8, 12], textStyle: { color: "#fff", fontSize: 12 }, formatter: "{b}: {c} ({d}%)", extraCssText: "border-radius:10px;box-shadow:0 12px 28px -10px rgba(15,23,42,.45);" },
+        legend: {
+          bottom: 0, left: "center", itemWidth: 10, itemHeight: 10, itemGap: 18,
+          textStyle: { fontSize: 11, color: "#475569" },
+          formatter: function (name) {
+            var it = shiftEntries.filter(function (d) { return d[0] === name; })[0];
+            var pct = it && rows.length ? (it[1] / rows.length * 100).toFixed(1).replace(".", ",") + "%" : "";
+            return name + (pct ? " " + pct : "");
+          },
+        },
+        series: [{
+          type: "pie", radius: ["46%", "74%"], center: ["50%", "45%"], avoidLabelOverlap: true,
+          itemStyle: { borderColor: "#fff", borderWidth: 2 },
+          label: { show: false },
+          emphasis: { label: { show: true, position: "center", fontSize: 13, fontWeight: 700, formatter: "{b}\n{c}" } },
+          data: shiftEntries.map(function (d) {
+            return { name: d[0], value: d[1], itemStyle: { color: SHIFT_COLOR[d[0]] || SLATE } };
+          }),
+        }],
+        graphic: [
+          { type: "text", left: "center", top: "38%", style: { text: nf.format(rows.length), fill: "#0f172a", fontSize: 20, fontWeight: 700, textAlign: "center" } },
+          { type: "text", left: "center", top: "48%", style: { text: "pelanggaran", fill: "#64748b", fontSize: 9, textAlign: "center" } },
+        ],
+      }, true);
+    }
+
+    /* --- 5. Jenis Kejadian Berdasarkan Shift (stacked) --- */
+    var shiftCats = shiftEntries.map(function (d) { return d[0]; });
+    if (!rows.length) {
+      emptyGraphic("c-jenis-shift");
+    } else {
+      chart("c-jenis-shift").setOption({
+        grid: { left: 10, right: 16, top: 36, bottom: 8, containLabel: true },
+        tooltip: TOOLTIP,
+        legend: Object.assign({}, LEGEND),
+        xAxis: {
+          type: "category",
+          data: jenisEntries.map(function (d) { return d[0]; }),
+          axisLine: AXIS.axisLine, axisTick: { show: false },
+          axisLabel: { color: "#475569", fontSize: 10, interval: 0, rotate: 34, hideOverlap: false },
+        },
+        yAxis: { type: "value", minInterval: 1, axisLine: { show: false }, axisTick: { show: false }, axisLabel: AXIS.axisLabel, splitLine: AXIS.splitLine },
+        series: SHIFT_ORDER.map(function (s) {
+          return {
+            name: s, type: "bar", stack: "shift", barMaxWidth: 28,
+            itemStyle: { color: SHIFT_COLOR[s] },
+            label: { show: true, position: "inside", color: s === "Malam" ? "#fff" : "#202124", fontSize: 9, formatter: function (p) { return p.value > 0 ? p.value : ""; } },
+            data: jenisEntries.map(function (d) {
+              return rows.filter(function (r) { return r.jenis === d[0] && r.shift === s; }).length;
+            }),
+          };
+        }),
+      }, true);
+    }
+
+    /* --- 6. Driver yang Sering Melanggar (top 10) --- */
+    var driverEntries = countBy(knownDrivers, function (r) { return r.driver; }).slice(0, 10);
+    columnChart("c-driver", driverEntries, { color: RED, barMaxWidth: 44, rotate: 24, fontSize: 11, grid: { bottom: 8 } });
+
+    /* --- 7. Peta sebaran lokasi --- */
+    renderMap(rows);
+
+    /* --- 8. Berdasarkan Grup Unit (top 9 + Lainnya) --- */
+    var grupAll = countBy(rows, function (r) { return r.grupUnit; });
+    var grupItems;
+    if (grupAll.length > 9) {
+      var rest = grupAll.slice(9).reduce(function (s, d) { return s + d[1]; }, 0);
+      grupItems = grupAll.slice(0, 9).slice();
+      if (rest > 0) grupItems.push(["Lainnya", rest]);
+    } else {
+      grupItems = grupAll;
+    }
+    columnChart("c-grup", grupItems, {
+      colorFn: function (name) { return name === "Lainnya" ? SLATE : RED; },
+      barMaxWidth: 44, rotate: 22, fontSize: 10, grid: { bottom: 8 },
+    });
+
+    /* --- 9. Pelanggaran Berdasarkan Jenis Kejadian {tahun} (stacked per bulan) --- */
+    var tahunJudul = state.tahun ? " " + state.tahun : (multiYear ? " Semua Tahun" : (curYear ? " " + curYear : ""));
+    $("h-kejadian").textContent = "Pelanggaran Berdasarkan Jenis Kejadian" + tahunJudul;
+    if (!rows.length) {
+      emptyGraphic("c-kejadian");
+    } else {
+      var stackMonths = months.filter(function (m) { return rows.some(function (r) { return r.bulan === m; }); });
+      chart("c-kejadian").setOption({
+        grid: { left: 10, right: 16, top: 62, bottom: 8, containLabel: true },
+        tooltip: TOOLTIP,
+        legend: { top: 0, left: 0, type: "scroll", itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 10, color: "#475569" } },
+        xAxis: {
+          type: "category",
+          data: jenisEntries.map(function (d) { return d[0]; }),
+          axisLine: AXIS.axisLine, axisTick: { show: false },
+          axisLabel: { color: "#475569", fontSize: 10, interval: 0, rotate: 34, hideOverlap: false },
+        },
+        yAxis: { type: "value", minInterval: 1, axisLine: { show: false }, axisTick: { show: false }, axisLabel: AXIS.axisLabel, splitLine: AXIS.splitLine },
+        series: stackMonths.map(function (m, i) {
+          return {
+            name: monthName(m), type: "bar", stack: "bulan", barMaxWidth: 26,
+            itemStyle: { color: MONTH_COLOR[i % MONTH_COLOR.length] },
+            data: jenisEntries.map(function (d) {
+              return rows.filter(function (r) { return r.bulan === m && r.jenis === d[0]; }).length;
+            }),
+          };
+        }),
+      }, true);
+    }
+
+    /* --- 10. Tren Per Minggu Pelanggaran yang Sering Terjadi (small multiples) --- */
+    renderSmallMultiples(rows, jenisEntries.slice(0, 6), curYear, weekCats);
+
+    /* --- Meta --- */
+    var src = DATA.meta.sumber || DATA.__source || "—";
+    $("f-meta").textContent = "Sumber data: " + src + (DATA.meta.periode ? " · periode " + DATA.meta.periode : "") + (DATA.meta.diperbarui ? " · diperbarui " + new Date(DATA.meta.diperbarui).toLocaleString("id-ID") : "");
+
+    var notice = $("notice");
+    if (DATA.meta.contoh) {
+      notice.hidden = false;
+      notice.innerHTML = "<b>Data masih contoh.</b> Spreadsheet pelanggaran belum terhubung — angka di halaman ini hanya ilustrasi. " +
+        "Jalankan <code>node scripts/build-pelanggaran.mjs --fetch --sql</code> untuk mengambil data asli.";
+    } else {
+      notice.hidden = true;
+    }
+  }
+
+  var smCharts = [];
+
+  function renderSmallMultiples(rows, entries, curYear, weekCats) {
+    var host = $("sm-sering");
+    smCharts.forEach(function (c) { try { c.dispose(); } catch (e) { /* ignore */ } });
+    smCharts = [];
+    host.innerHTML = "";
+    if (!entries.length) {
+      host.innerHTML = '<div style="padding:18px;text-align:center;color:#94a3b8;font-size:12px">Tidak ada data</div>';
+      return;
+    }
+    var yearRows = rows.filter(function (r) { return r.tanggal.slice(0, 4) === curYear; });
+    entries.forEach(function (d) {
+      var item = document.createElement("div");
+      item.className = "sm-item";
+      var title = document.createElement("div");
+      title.className = "sm-title";
+      title.textContent = d[0] + " (" + nf.format(d[1]) + ")";
+      title.title = d[0];
+      var box = document.createElement("div");
+      box.className = "chart";
+      item.appendChild(title);
+      item.appendChild(box);
+      host.appendChild(item);
+
+      var arr = weekCats.map(function () { return 0; });
+      yearRows.forEach(function (r) {
+        if (r.jenis !== d[0]) return;
+        var wn = isoWeekNum(r.tanggal);
+        if (wn >= 1 && wn <= 52) arr[wn - 1]++;
+      });
+      var c = echarts.init(box, null, { renderer: "canvas" });
+      c.setOption({
+        animation: false,
+        grid: { left: 4, right: 10, top: 10, bottom: 4, containLabel: true },
+        tooltip: { trigger: "axis", backgroundColor: "rgba(15,23,42,.94)", borderWidth: 0, borderRadius: 8, padding: [6, 10], textStyle: { color: "#fff", fontSize: 11 }, extraCssText: "border-radius:8px;box-shadow:0 10px 24px -10px rgba(15,23,42,.45);" },
+        xAxis: {
+          type: "category", data: weekCats, boundaryGap: false,
+          axisLine: { lineStyle: { color: "#cbd5e1" } }, axisTick: { show: false },
+          axisLabel: { color: "#94a3b8", fontSize: 9, interval: 6 },
+        },
+        yAxis: { type: "value", minInterval: 1, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: "#94a3b8", fontSize: 9 }, splitLine: { lineStyle: { color: "#eef2f6" } } },
+        series: [{
+          name: d[0], type: "line", smooth: true, symbol: "none", data: arr,
+          lineStyle: { width: 2, color: RED }, itemStyle: { color: RED },
+          areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(217,48,37,.35)" }, { offset: 1, color: "rgba(217,48,37,.03)" }]) },
+        }],
+      });
+      smCharts.push(c);
+    });
+  }
+
+  /* ---------------- Filter ---------------- */
+  function fillSelect(id, values) {
+    var el = $(id);
+    var cur = el.value;
+    el.innerHTML = '<option value="">Semua</option>' + values.map(function (v) {
+      return '<option value="' + String(v).replace(/"/g, "&quot;") + '">' + esc(v) + "</option>";
+    }).join("");
+    el.value = values.indexOf(cur) > -1 ? cur : "";
+  }
+
+  function setTahun(y) {
+    state.tahun = y;
+    if (y === "") {
+      state.from = DATA.minDate;
+      state.to = DATA.maxDate;
+    } else {
+      state.from = y + "-01-01";
+      state.to = y === DATA.maxDate.slice(0, 4) ? DATA.maxDate : y + "-12-31";
+      if (state.to > DATA.maxDate) state.to = DATA.maxDate;
+    }
+    $("f-from").value = state.from;
+    $("f-to").value = state.to;
+    $("f-tahun").value = y;
+  }
+
+  function bindFilters() {
+    $("f-tahun").addEventListener("change", function () {
+      setTahun($("f-tahun").value);
+      render();
+    });
+    ["f-from", "f-to", "f-jenis", "f-grup", "f-shift"].forEach(function (id) {
+      $(id).addEventListener("change", function () {
+        state[id.slice(2)] = $(id).value;
+        if (id === "f-from" || id === "f-to") {
+          var y1 = state.from.slice(0, 4), y2 = state.to.slice(0, 4);
+          var same = y1 === y2 && state.from === y1 + "-01-01" && (state.to === y2 + "-12-31" || state.to === DATA.maxDate);
+          state.tahun = same ? y1 : "";
+          $("f-tahun").value = state.tahun;
+        }
+        render();
+      });
+    });
+    $("f-reset").addEventListener("click", function () {
+      state.jenis = ""; state.grup = ""; state.shift = "";
+      $("f-jenis").value = ""; $("f-grup").value = ""; $("f-shift").value = "";
+      setTahun(DATA.defaultYear);
+      render();
+    });
+    $("refresh").addEventListener("click", function () { boot(true); });
+  }
+
+  function boot(isReload) {
+    var loading = $("loading");
+    loading.hidden = false;
+    $("status").className = "status";
+    $("status").textContent = isReload ? "memuat ulang…" : "memuat data…";
+
+    loadData().then(function (payload) {
+      DATA = normalize(payload);
+      DATA.__source = payload.__source;
+      if (!DATA.rows.length) throw new Error("Data kosong");
+
+      DATA.minDate = DATA.rows[0].tanggal;
+      DATA.maxDate = DATA.rows[DATA.rows.length - 1].tanggal;
+      DATA.defaultYear = DATA.maxDate.slice(0, 4);
+      var years = Array.from(new Set(DATA.rows.map(function (r) { return r.tanggal.slice(0, 4); }))).sort().reverse();
+
+      $("f-from").min = DATA.minDate; $("f-from").max = DATA.maxDate;
+      $("f-to").min = DATA.minDate; $("f-to").max = DATA.maxDate;
+
+      fillSelect("f-tahun", years);
+      fillSelect("f-jenis", countBy(DATA.rows, function (r) { return r.jenis; }).map(function (d) { return d[0]; }).sort());
+      fillSelect("f-grup", countBy(DATA.rows, function (r) { return r.grupUnit; }).map(function (d) { return d[0]; }).filter(function (g) { return g !== "Tidak diketahui"; }).sort());
+      fillSelect("f-shift", Array.from(new Set(DATA.rows.map(function (r) { return r.shift; }))).filter(function (s) { return s !== "Tidak diketahui"; }).sort().reverse());
+
+      if (!state.from) {
+        setTahun(DATA.defaultYear);
+      } else {
+        $("f-from").value = state.from;
+        $("f-to").value = state.to;
+        $("f-tahun").value = state.tahun;
+      }
+
+      render();
+      loading.hidden = true;
+      $("status").textContent = nf.format(DATA.rows.length) + " pelanggaran · " + (DATA.__source || "data");
+      if (CFG.refreshMs > 0 && !boot.timer) boot.timer = setInterval(function () { boot(true); }, CFG.refreshMs);
+    }).catch(function (err) {
+      loading.hidden = true;
+      $("status").className = "status err";
+      $("status").textContent = "gagal memuat data";
+      console.error(err);
+    });
+  }
+
+  var rz;
+  window.addEventListener("resize", function () {
+    clearTimeout(rz);
+    rz = setTimeout(function () {
+      Object.keys(charts).forEach(function (k) { charts[k].resize(); });
+      smCharts.forEach(function (c) { c.resize(); });
+      if (map) map.invalidateSize();
+    }, 120);
+  });
+
+  bindFilters();
+  boot(false);
+})();

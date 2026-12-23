@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Input Data — Dashboard SHE · PT KACEBE MURNI TRANSPORT</title>
+<meta name="description" content="Form input Data Kecelakaan dan Control Room (pelanggaran & insiden) untuk Dashboard SHE PT KACEBE MURNI TRANSPORT.">
+<link rel="stylesheet" href="assets/styles.css">
+<link rel="stylesheet" href="assets/input.css">
+<script src="config.js"></script>
+</head>
+<body class="input-page">
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">SHE</div>
+    <div>
+      <h1>Dashboard Keselamatan Kerja</h1>
+      <p>PT KACEBE MURNI TRANSPORT</p>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Halaman dashboard">
+    <a href="index.html">Dashboard Kecelakaan</a>
+    <a href="pelanggaran.html">Dashboard Pelanggaran</a>
+    <a href="input.html" class="active" aria-current="page">Input Data</a>
+  </nav>
+  <div class="topmeta">
+    <span class="status" id="status">siap menerima input</span>
+  </div>
+</header>
+
+<main class="input-wrap">
+
+  <section class="input-hero">
+    <div>
+      <h2>Input Data SHE</h2>
+      <p>Tambahkan catatan <b>Data Kecelakaan</b> atau <b>Control Room</b> (pelanggaran &amp; insiden) lewat form di bawah. Data disimpan ke Google Sheets (Apps Script) atau API MySQL — lihat <code>config.js</code>.</p>
+    </div>
+    <div class="token-box">
+      <label for="write-token">Token akses <small>(Apps Script / API MySQL)</small></label>
+      <div class="token-row">
+        <input type="password" id="write-token" placeholder="WRITE_TOKEN (Apps Script) / write_token (MySQL)" autocomplete="off">
+        <button type="button" class="btn-inline" id="token-toggle" title="Tampilkan / sembunyikan token">Lihat</button>
+      </div>
+      <span class="token-hint" id="token-hint">Disimpan di browser ini saja.</span>
+    </div>
+  </section>
+
+  <div class="seg" role="tablist" aria-label="Pilih jenis data">
+    <button type="button" class="seg-btn active" data-form="kecelakaan" role="tab" aria-selected="true">
+      <span class="seg-ic">🚌</span>
+      <span><b>Data Kecelakaan</b><small>Insiden lalu lintas &amp; non lalu lintas</small></span>
+    </button>
+    <button type="button" class="seg-btn" data-form="control" role="tab" aria-selected="false">
+      <span class="seg-ic">🎧</span>
+      <span><b>Control Room</b><small>Pelanggaran &amp; insiden (dipisah klasifikasi)</small></span>
+    </button>
+  </div>
+
+  <div class="flash" id="flash" hidden></div>
+
+  <!-- ================= FORM: DATA KECELAKAAN ================= -->
+  <form id="form-kecelakaan" class="entry-form" novalidate autocomplete="off">
+    <section class="form-card">
+      <h3><span class="fc-ic">🕒</span> Waktu &amp; Kategori</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="k-tanggal">Tanggal <i>*</i></label>
+          <input type="date" id="k-tanggal" name="tanggal" required>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-jam">Jam <i>*</i></label>
+          <input type="time" id="k-jam" name="jam" required>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-jenis">Jenis Kecelakaan <i>*</i></label>
+          <select id="k-jenis" name="jenis" required>
+            <option value="Lalu Lintas">Lalu Lintas</option>
+            <option value="Non Lalu Lintas">Non Lalu Lintas</option>
+          </select>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-kategori">Kategori <i>*</i></label>
+          <select id="k-kategori" name="kategori" required>
+            <option value="Ringan">Ringan</option>
+            <option value="Sedang">Sedang</option>
+            <option value="Berat">Berat</option>
+            <option value="Near Miss">Near Miss</option>
+          </select>
+          <span class="err"></span>
+        </div>
+        <div class="field col-2">
+          <label for="k-jenis-kecelakaan">Tipe / Jenis Kecelakaan</label>
+          <input type="text" id="k-jenis-kecelakaan" name="jenis_kecelakaan" list="dl-jenis-kecelakaan" placeholder="mis. Serempetan, Tabrak Depan, Ditabrak dari Belakang/Samping">
+          <datalist id="dl-jenis-kecelakaan"></datalist>
+          <span class="hint">Kosong = “Tidak diketahui”. Boleh ketik bebas bila tidak ada di daftar.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="form-card">
+      <h3><span class="fc-ic">🚌</span> Unit &amp; Driver</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="k-bus">Nama Unit / Bus <i>*</i></label>
+          <input type="text" id="k-bus" name="nickname_bus" list="dl-bus" placeholder="mis. Michael" required>
+          <datalist id="dl-bus"></datalist>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-nopol">Nomor Polisi</label>
+          <input type="text" id="k-nopol" name="nomor_polisi" placeholder="mis. N 7106 UJ" maxlength="32">
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-penumpang">Jumlah Penumpang</label>
+          <input type="number" id="k-penumpang" name="jumlah_penumpang" min="0" max="500" step="1" placeholder="opsional">
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-driver">Nama Driver <i>*</i></label>
+          <input type="text" id="k-driver" name="nama_pengemudi" list="dl-driver" placeholder="mis. Zakaria Maskur" required>
+          <datalist id="dl-driver"></datalist>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-usia">Usia Driver</label>
+          <input type="number" id="k-usia" name="usia_driver" min="15" max="80" step="1" placeholder="tahun (opsional)">
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-mk">Masa Kerja (bulan)</label>
+          <input type="number" id="k-mk" name="masa_kerja_bulan" min="0" max="600" step="1" placeholder="mis. 10">
+          <span class="hint" id="k-mk-hint">Kategori masa kerja: — (otomatis)</span>
+          <span class="err"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="form-card">
+      <h3><span class="fc-ic">📍</span> Lokasi</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="k-lokasi-jenis">Jenis Lokasi <i>*</i></label>
+          <select id="k-lokasi-jenis" name="lokasi_jenis" required>
+            <option value="Jalan Umum/Jalan Negara">Jalan Umum/Jalan Negara</option>
+            <option value="Jalan Toll">Jalan Toll</option>
+            <option value="Pelabuhan">Pelabuhan</option>
+            <option value="Area Parkir">Area Parkir</option>
+            <option value="Terminal">Terminal</option>
+            <option value="Kapal">Kapal</option>
+            <option value="Workshop">Workshop</option>
+            <option value="Area Kantor">Area Kantor</option>
+            <option value="SPBU">SPBU</option>
+            <option value="Lainnya">Lainnya</option>
+          </select>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-rute">Rute / Detail Lokasi</label>
+          <input type="text" id="k-rute" name="lokasi" list="dl-rute" placeholder="mis. Gilimanuk - Denpasar">
+          <datalist id="dl-rute"></datalist>
+          <span class="hint">Kosong = “Tidak diketahui”.</span>
+        </div>
+        <div class="field">
+          <label for="k-detail-lokasi">Detail Lokasi Kecelakaan</label>
+          <input type="text" id="k-detail-lokasi" name="detail_lokasi" placeholder="mis. KM 353 Batang, Tol Gempol–Pasuruan" maxlength="255">
+          <span class="err"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="form-card">
+      <h3><span class="fc-ic">⚠️</span> Penyebab, Kronologi &amp; Dampak</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="k-penyebab">Penyebab <i>*</i></label>
+          <select id="k-penyebab" name="penyebab_umum" required>
+            <option value="Perilaku Tidak Aman Driver">Perilaku Tidak Aman Driver</option>
+            <option value="Perilaku Tidak Aman Pengendara Lain">Perilaku Tidak Aman Pengendara Lain</option>
+            <option value="Faktor Alam">Faktor Alam</option>
+            <option value="Dilempar OTK">Dilempar OTK</option>
+            <option value="Tidak diketahui">Tidak diketahui</option>
+          </select>
+          <span class="hint" id="k-tta-hint">Tindakan tidak aman driver (TTA): Ya</span>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="k-kerusakan">Kerusakan Unit / Property</label>
+          <input type="text" id="k-kerusakan" name="kerusakan" placeholder="mis. body depan rusak, kaca depan pecah" maxlength="255">
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label class="check-line" for="k-meninggal">
+            <input type="checkbox" id="k-meninggal" name="meninggal" value="1">
+            <span>Ada korban <b>meninggal</b></span>
+          </label>
+        </div>
+        <div class="field col-2">
+          <label for="k-perilaku">Tindakan Tidak Aman</label>
+          <textarea id="k-perilaku" name="perilaku_tidak_aman" rows="2" maxlength="500" placeholder="mis. Driver memaksa mendahului saat posisi tidak aman"></textarea>
+          <span class="err"></span>
+        </div>
+        <div class="field col-2">
+          <label for="k-kronologi">Kronologi Kecelakaan</label>
+          <textarea id="k-kronologi" name="kronologi" rows="4" maxlength="5000" placeholder="Ceritakan urutan kejadian secara singkat dan jelas..."></textarea>
+          <span class="err"></span>
+        </div>
+      </div>
+    </section>
+
+    <div class="form-actions">
+      <button type="button" class="btn-ghost" data-reset="kecelakaan">Reset form</button>
+      <button type="submit" class="btn-primary" id="btn-submit-kecelakaan">Simpan Data Kecelakaan</button>
+    </div>
+  </form>
+
+  <!-- ================= FORM: CONTROL ROOM ================= -->
+  <form id="form-control" class="entry-form" novalidate autocomplete="off" hidden>
+
+    <div class="info-strip">
+      <b>Aturan Control Room:</b> pisahkan <b>“Pelanggaran”</b> dari insiden. Hanya baris berklasifikasi
+      <b>Pelanggaran</b> yang dihitung di Dashboard Pelanggaran; entri seperti <i>Insiden Minor, Trouble, Kaca Pecah,
+      Accident, Barang Hilang</i> ditandai <b>Bukan Pelanggaran</b> dan tidak dicampur ke laporan pelanggaran.
+    </div>
+
+    <section class="form-card">
+      <h3><span class="fc-ic">🕒</span> Waktu &amp; Klasifikasi</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="c-tanggal">Tanggal <i>*</i></label>
+          <input type="date" id="c-tanggal" name="tanggal" required>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="c-jam">Jam <i>*</i></label>
+          <input type="time" id="c-jam" name="jam" required>
+          <span class="hint" id="c-shift-hint">Shift otomatis: 06:00–17:59 Siang · 18:00–05:59 Malam</span>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="c-shift">Shift <i>*</i></label>
+          <select id="c-shift" name="shift" required>
+            <option value="Siang">Siang</option>
+            <option value="Malam">Malam</option>
+          </select>
+          <span class="err"></span>
+        </div>
+        <div class="field col-2">
+          <label for="c-jenis">Jenis Kejadian / Pelanggaran <i>*</i></label>
+          <input type="text" id="c-jenis" name="jenis_pelanggaran" list="dl-jenis-pelanggaran" placeholder="mis. Menggunakan HP, Merokok, Insiden Minor, Trouble" required>
+          <datalist id="dl-jenis-pelanggaran"></datalist>
+          <span class="hint">Ketik bebas atau pilih dari daftar. Varian penamaan sebaiknya distandarkan.</span>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="c-klasifikasi">Klasifikasi <i>*</i></label>
+          <select id="c-klasifikasi" name="klasifikasi" required>
+            <option value="Pelanggaran">Pelanggaran</option>
+            <option value="Bukan Pelanggaran">Bukan Pelanggaran (insiden)</option>
+          </select>
+          <span class="err"></span>
+        </div>
+        <div class="field col-3 chips-field">
+          <div class="auto-chips">
+            <span class="chip chip-blue" id="c-chip-kategori">Kategori kejadian: —</span>
+            <span class="chip" id="c-chip-klas">Klasifikasi otomatis: —</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="form-card">
+      <h3><span class="fc-ic">🧑‍✈️</span> Driver &amp; Unit</h3>
+      <div class="form-grid">
+        <div class="field">
+          <label for="c-driver">Nama Driver</label>
+          <input type="text" id="c-driver" name="nama_driver" list="dl-driver-cr" placeholder="Kosong = Tidak diketahui">
+          <datalist id="dl-driver-cr"></datalist>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="c-grup">Grup Unit / Trayek</label>
+          <input type="text" id="c-grup" name="grup_unit" list="dl-grup" placeholder="mis. DENPASAR - JAWA TIMUR">
+          <datalist id="dl-grup"></datalist>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="c-bus">Nama Unit / Bus</label>
+          <input type="text" id="c-bus" name="nickname_bus" list="dl-bus-cr" placeholder="mis. Michael">
+          <datalist id="dl-bus-cr"></datalist>
+          <span class="err"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="form-card">
+      <h3><span class="fc-ic">📝</span> Detail Kejadian</h3>
+      <div class="form-grid">
+        <div class="field col-2">
+          <label for="c-lokasi">Lokasi</label>
+          <textarea id="c-lokasi" name="lokasi" rows="2" maxlength="500" placeholder="Alamat / titik lokasi kejadian"></textarea>
+          <span class="err"></span>
+        </div>
+        <div class="field">
+          <label for="c-tindakan">Tindakan</label>
+          <input type="text" id="c-tindakan" name="tindakan" list="dl-tindakan" placeholder="mis. WA Helper/Pramu" maxlength="191">
+          <datalist id="dl-tindakan"></datalist>
+          <span class="err"></span>
+        </div>
+        <div class="field col-3">
+          <label for="c-keterangan">Keterangan Kejadian</label>
+          <textarea id="c-keterangan" name="keterangan" rows="2" maxlength="2000" placeholder="Deskripsi singkat apa yang terjadi..."></textarea>
+          <span class="err"></span>
+        </div>
+        <div class="field col-3">
+          <label for="c-respon">Respon Driver</label>
+          <textarea id="c-respon" name="respon" rows="2" maxlength="2000" placeholder="Tanggapan / pembelaan driver (opsional)"></textarea>
+          <span class="err"></span>
+        </div>
+      </div>
+    </section>
+
+    <div class="form-actions">
+      <button type="button" class="btn-ghost" data-reset="control">Reset form</button>
+      <button type="submit" class="btn-primary" id="btn-submit-control">Simpan ke Control Room</button>
+    </div>
+  </form>
+
+  <!-- ================= ANTREAN LOKAL (fallback tanpa API) ================= -->
+  <section class="queue-panel" id="queue-panel" hidden>
+    <div class="qp-head">
+      <div>
+        <h3>Antrean lokal <span class="qp-count" id="queue-count">0</span></h3>
+        <p>API MySQL belum tersedia / gagal dihubungi. Entri di bawah tersimpan di browser ini dan belum masuk database.
+          Ekspor lalu impor ke MySQL (atau kirimkan ke pengelola database).</p>
+      </div>
+      <div class="qp-actions">
+        <button type="button" class="btn-mini" id="queue-export-json">Ekspor JSON</button>
+        <button type="button" class="btn-mini" id="queue-export-sql">Ekspor SQL</button>
+        <button type="button" class="btn-mini danger" id="queue-clear">Kosongkan</button>
+      </div>
+    </div>
+    <ul class="queue-list" id="queue-list"></ul>
+  </section>
+
+  <!-- ================= ENTRI TERBARU ================= -->
+  <section class="recent-grid">
+    <div class="recent-card">
+      <h3>Kecelakaan terbaru <small>dari data yang dimuat</small></h3>
+      <ul class="recent-list" id="recent-kecelakaan"></ul>
+    </div>
+    <div class="recent-card">
+      <h3>Control Room terbaru <small>pelanggaran &amp; insiden</small></h3>
+      <ul class="recent-list" id="recent-control"></ul>
+    </div>
+  </section>
+
+</main>
+
+<script src="assets/input.js"></script>
+</body>
+</html>
