@@ -249,11 +249,37 @@
     return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  function findCoord(lokasi) {
-    var s = String(lokasi || "").toLowerCase();
+  // Provinsi dipakai hanya sebagai perkiraan kalau alamat tidak menyebut kota/kabupaten.
+  var GEO_PROV = {
+    "jawa timur": 1, "jawa tengah": 1, "jawa barat": 1, "bali": 1, "jawa": 1,
+    "sumatera selatan": 1, "lombok": 1,
+  };
+  var GEO_PATTERNS = GEO_KEYS.map(function (k) {
+    var q = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return { key: k, re: new RegExp("(^|[^a-z])" + q + "([^a-z]|$)") };
+  });
+  function matchGeo(text) {
+    for (var i = 0; i < GEO_PATTERNS.length; i++) {
+      if (GEO_PATTERNS[i].re.test(text)) return GEO_PATTERNS[i].key;
+    }
+    return null;
+  }
+  // Teks LOKASI berformat "Jalan ..., Desa, Kecamatan, Kota/Kabupaten, Provinsi, ...".
+  // Nama jalan sering memuat nama kota (mis. "Jalan Raya Denpasar-Gilimanuk"), jadi bagian
+  // jalan dilewati dulu lalu komponen dicek berurutan dari yang paling spesifik (kota/kabupaten
+  // lebih dulu daripada provinsi).
+  function findPlace(lokasi) {
+    var s = String(lokasi || "").trim();
     if (!s) return null;
-    for (var i = 0; i < GEO_KEYS.length; i++) {
-      if (s.indexOf(GEO_KEYS[i]) > -1) return GEO[GEO_KEYS[i]];
+    var parts = s.split(",").map(function (p) { return p.trim().toLowerCase(); }).filter(Boolean);
+    if (!parts.length) return null;
+    for (var i = 1; i < parts.length; i++) {
+      var k = matchGeo(parts[i]);
+      if (k) return { key: k, coord: GEO[k], level: GEO_PROV[k] ? "provinsi" : "kota" };
+    }
+    if (parts.length === 1) {
+      var sk = matchGeo(parts[0]);
+      if (sk) return { key: sk, coord: GEO[sk], level: GEO_PROV[sk] ? "provinsi" : "kota" };
     }
     return null;
   }
@@ -383,24 +409,49 @@
       colorMap[d[0]] = c;
       legendHtml += '<span><i style="background:' + c + '"></i>' + esc(d[0]) + " (" + nf.format(d[1]) + ")</span>";
     });
-    legendEl.innerHTML = legendHtml || '<span style="color:#94a3b8">Tidak ada lokasi</span>';
+
+    // Agregasi per kota/kabupaten: satu bulatan per lokasi, ukurannya proporsional
+    // terhadap jumlah pelanggaran (gaya bubble map Looker), bukan tumpukan titik kecil.
+    var places = [], byKey = {}, unmapped = 0;
+    rows.forEach(function (r) {
+      var p = findPlace(r.lokasi);
+      if (!p) { unmapped++; return; }
+      var g = byKey[p.key];
+      if (!g) {
+        g = byKey[p.key] = { key: p.key, coord: p.coord, level: p.level, rows: [], groups: {} };
+        places.push(g);
+      }
+      g.rows.push(r);
+      g.groups[r.grupUnit] = (g.groups[r.grupUnit] || 0) + 1;
+    });
+    function bubbleRadius(n) { return Math.max(5, Math.min(34, 3.4 + Math.sqrt(n) * 3)); }
 
     var bounds = [];
-    rows.forEach(function (r) {
-      var c = findCoord(r.lokasi);
-      if (!c) return;
-      bounds.push(c);
-      var color = colorMap[r.grupUnit] || SLATE;
-      L.circleMarker(c, { radius: 5, color: "#ffffff", weight: 1, fillColor: color, fillOpacity: 0.85 })
-        .bindPopup(
-          "<b>" + esc(r.jenis) + "</b><br>" +
-          esc(r.tanggal) + (r.jam ? " " + esc(r.jam) : "") + "<br>" +
-          "Driver: " + esc(r.driver) + "<br>" +
-          "Grup: " + esc(r.grupUnit) + (r.bus && r.bus !== "Tidak diketahui" ? " · Unit: " + esc(r.bus) : "") +
-          (r.lokasi ? "<br><span style='color:#64748b'>" + esc(r.lokasi) + "</span>" : "")
-        )
-        .addTo(markerLayer);
+    places.forEach(function (p) {
+      bounds.push(p.coord);
+      var n = p.rows.length;
+      var dom = Object.keys(p.groups).sort(function (a, b) { return p.groups[b] - p.groups[a]; })[0];
+      var color = colorMap[dom] || SLATE;
+      var name = p.key.charAt(0).toUpperCase() + p.key.slice(1) + (p.level === "provinsi" ? " (provinsi)" : "");
+      var marker = L.circleMarker(p.coord, {
+        radius: bubbleRadius(n), color: "#ffffff", weight: 1.5,
+        fillColor: color, fillOpacity: 0.58, opacity: 0.95,
+      });
+      marker.bindTooltip(
+        "<b>" + esc(name) + "</b><br>" + nf.format(n) + " pelanggaran" +
+        "<br><span style='color:#64748b'>Grup dominan: " + esc(dom) + " · klik untuk rincian</span>" +
+        (p.level === "provinsi" ? "<br><span style='color:#64748b'>Koordinat perkiraan pusat provinsi</span>" : ""),
+        { direction: "top", offset: [0, -2], opacity: 0.96 }
+      );
+      marker.on("mouseover", function () { marker.setStyle({ fillOpacity: 0.82, weight: 2.2 }); });
+      marker.on("mouseout", function () { marker.setStyle({ fillOpacity: 0.58, weight: 1.5 }); });
+      marker.on("click", function () { openRows("Lokasi: " + name, p.rows); });
+      marker.addTo(markerLayer);
     });
+    legendEl.innerHTML = (legendHtml || '<span style="color:#94a3b8">Tidak ada lokasi</span>') +
+      '<span class="map-note">Ukuran bulatan = jumlah pelanggaran' +
+      (unmapped ? " · " + nf.format(unmapped) + " baris belum terpetakan" : "") +
+      " · posisi perkiraan pusat kota/kabupaten</span>";
     if (bounds.length) {
       map.fitBounds(L.latLngBounds(bounds), { padding: [24, 24], maxZoom: 10 });
       setTimeout(function () { if (map) map.invalidateSize(); }, 100);

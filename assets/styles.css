@@ -295,11 +295,13 @@ main { padding: 20px 22px 32px; max-width: 1560px; margin: 0 auto; }
   padding: 3px 10px; white-space: nowrap;
 }
 .map-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0; flex: 0 0 auto; }
+.map-legend span.map-note { background: transparent; border: 0; padding: 3px 2px; color: #64748b; font-style: italic; }
+.leaflet-tooltip { font-family: inherit; font-size: 12px; line-height: 1.45; color: #0f172a; white-space: normal; width: max-content; max-width: 280px; }
 
 .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .chart-note {
   font-size: 11.5px; font-weight: 600; color: #475569;
-  padding-left: 2px; margin-bottom: -6px;
+  padding-left: 2px; margin-bottom: 8px; line-height: 1.4;
 }
 .chart-note small { font-weight: 500; color: #94a3b8; margin-left: 4px; }
 .chart-sub {

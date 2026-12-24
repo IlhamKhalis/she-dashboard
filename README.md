@@ -196,7 +196,14 @@ yang kolom DRIVER 1/2/MELANGGAR-nya kosong dan tanggalnya di kolom G — 5 di an
 5. **Berdasarkan Shift** — donut Siang 49,6% vs Malam 50,4%.
 6. **Jenis Kejadian Berdasarkan Shift** — batang bertumpuk per jenis detail (Siang amber, Malam gelap).
 7. **Driver yang Sering Melanggar** — batang top 10 (Triyono 21, Silva Praditya 17, Eko Suprianto 14, ...).
-8. **Peta sebaran lokasi** — pin Leaflet/OpenStreetMap diwarnai per `GRUP UNIT`, dengan legenda grup; koordinat diperkirakan dari nama kota/kabupaten pada teks `LOKASI` (tabel `GEO` di `assets/pelanggaran.js`).
+8. **Peta sebaran lokasi** — bubble map Leaflet/OpenStreetMap: satu bulatan per kota/kabupaten,
+   ukurannya proporsional terhadap jumlah pelanggaran (gaya bubble map Looker, `radius = 3.4 + 3√n`,
+   maks. 34 px), warna = grup unit dominan (legenda grup + catatan "ukuran bulatan = jumlah
+   pelanggaran"). Teks `LOKASI` diparse per komponen alamat — bagian nama jalan dilewati lebih dulu
+   agar nama jalan seperti *Jalan Raya Denpasar–Gilimanuk* tidak dianggap kota Denpasar — lalu
+   komponen dicek dari yang paling spesifik (kota/kabupaten sebelum provinsi). Koordinat perkiraan
+   pusat kota/kabupaten diambil dari tabel `GEO` di `assets/pelanggaran.js`. Hover menampilkan
+   tooltip jumlah + grup dominan; klik bulatan membuka modal rincian baris lokasi tersebut.
 9. **Berdasarkan Grup Unit** — batang top 9 grup + *Lainnya*.
 10. **Pelanggaran Berdasarkan Jenis Kejadian 2026** — batang bertumpuk per jenis detail, seri = bulan Januari–Desember.
 11. **Tren Per Minggu Pelanggaran yang Sering Terjadi** — 6 grafik kecil garis/area per minggu untuk 6 jenis teratas (Menggunakan HP, Menggeser/Menutup Kamera, Merokok, Membahayakan Pengguna Jalan Lain, Kamera Tidak Pas, Perlambatan Mendadak).
