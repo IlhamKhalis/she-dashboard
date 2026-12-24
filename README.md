@@ -102,7 +102,12 @@ node scripts/serve.mjs
 16. **Berdasarkan Usia Driver** — batang bucket usia (25 - 30, 30 - 35, 35 - 40, 40 - 45, 45 - 50, 50 tahun, Tidak Terdata).
 17. **Tren Kecelakaan Berdasarkan Masa Kerja Driver** — kombinasi batang + garis per bulan.
 18. **Berdasarkan Nama Pengemudi** — batang top 25 pengemudi.
-19. **Berdasarkan Nickname Bus** — batang alfabetis bus (sisanya digabung ke *Lainnya*).
+19. **Berdasarkan Nickname Bus** — batang alfabetis **semua** bus tanpa pengelompokan *Lainnya*
+    (2026: 104 bus; semua tahun: 121 bus; bus `Tidak diketahui` tidak diikutkan). Label diputar 90°
+    agar seluruh nama terbaca; grafik lebih tinggi (400px) dan punya **slider zoom** di bawah
+    (geser/cubit untuk memperbesar; saat di-zoom label yang tampil menyesuaikan jumlah bar yang
+    terlihat). Di layar sempit
+    yang tidak memuat semua label, label ditampilkan tiap beberapa bus dan sisanya lewat tooltip.
 20. **Hari Kecelakaan and Hari Bebas Kecelakaan** — batang 100% bertumpuk per bulan dengan label jumlah hari.
 21. **Korelasi Pelanggaran Driver vs Insiden** — garis bulanan: Insiden (kecelakaan lalin) vs Pelanggaran (hanya baris pelanggaran dari `pelanggaran.json`).
 

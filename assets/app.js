@@ -440,6 +440,7 @@
   var lastRows = [];
   var lastMonths = [];
   var lastBusTop = null;
+  var lastBusCount = 0;
   var urlHydrated = false;
   var drillBound = false;
 
@@ -732,22 +733,76 @@
     var driverEntries = countBy(rows.filter(function (r) { return r.driver && r.driver !== "Tidak diketahui"; }), function (r) { return r.driver; }).slice(0, 25);
     vbar("c-driver", driverEntries, { color: RED, barMaxWidth: 24, rotate: 42, fontSize: 10, label: false, grid: { bottom: 12 } });
 
-    /* --- 18. Berdasarkan Nickname Bus --- */
+    /* --- 18. Berdasarkan Nickname Bus (semua bus ditampilkan, tanpa "Lainnya") --- */
     var busAll = countBy(rows.filter(function (r) { return r.bus && r.bus !== "Tidak diketahui"; }), function (r) { return r.bus; });
-    var busItems;
-    lastBusTop = busAll.length > 30 ? busAll.slice(0, 30).map(function (d) { return d[0]; }) : null;
-    if (busAll.length > 30) {
-      var topBus = busAll.slice(0, 30);
-      var restBus = busAll.slice(30).reduce(function (s, d) { return s + d[1]; }, 0);
-      busItems = topBus.map(function (d) { return [d[0], d[1], false]; }).sort(function (a, b) { return a[0].localeCompare(b[0]); });
-      if (restBus > 0) busItems.push(["Lainnya", restBus, true]);
+    var busEntries = busAll.slice().sort(function (a, b) { return a[0].localeCompare(b[0]); });
+    lastBusTop = null;
+    lastBusCount = busEntries.length;
+    if (!busEntries.length) {
+      emptyGraphic("c-bus", "Tidak ada data bus");
     } else {
-      busItems = busAll.map(function (d) { return [d[0], d[1], false]; }).sort(function (a, b) { return a[0].localeCompare(b[0]); });
+      var busEl = $("c-bus");
+      var busW = Math.max(300, busEl.clientWidth || 1000);
+      // Label vertikal (90°) butuh ±10,4px per bus. Kalau tidak muat, tampilkan tiap N bus
+      // dan pengguna bisa zoom lewat slider / cubit untuk membaca nama lainnya.
+      var busStep = Math.max(1, Math.ceil(busEntries.length * 10.4 / busW));
+      var busZoom = busEntries.length > 30;
+      var busOpt = {
+        grid: { left: 10, right: 16, top: 34, bottom: busZoom ? 56 : 12, containLabel: true },
+        tooltip: Object.assign({}, TOOLTIP, {
+          formatter: function (ps) {
+            var p = ps[0];
+            return "<b>" + p.name + "</b><br/>" + nf.format(p.value) + " insiden";
+          },
+        }),
+        xAxis: {
+          type: "category", data: busEntries.map(function (d) { return d[0]; }),
+          axisLine: AXIS.axisLine, axisTick: { show: false },
+          axisLabel: {
+            color: "#475569", fontSize: 9, rotate: 90, margin: 6,
+            interval: busStep - 1, hideOverlap: false,
+            formatter: function (v) { return v.length > 20 ? v.slice(0, 19) + "…" : v; },
+          },
+        },
+        yAxis: { type: "value", minInterval: 1, axisLine: { show: false }, axisTick: { show: false }, axisLabel: AXIS.axisLabel, splitLine: AXIS.splitLine },
+        series: [{
+          type: "bar", barMaxWidth: 16,
+          data: busEntries.map(function (d) { return { value: d[1], itemStyle: { color: RED, borderRadius: [3, 3, 0, 0] } }; }),
+        }],
+      };
+      if (busZoom) {
+        busOpt.dataZoom = [
+          { type: "inside", xAxisIndex: 0, start: 0, end: 100, zoomOnMouseWheel: false, moveOnMouseMove: true, moveOnMouseWheel: false },
+          {
+            type: "slider", xAxisIndex: 0, start: 0, end: 100, height: 16, bottom: 6,
+            brushSelect: false, showDetail: false, borderColor: "transparent",
+            backgroundColor: "#f1f5f9", fillerColor: "rgba(14,107,138,.16)",
+            handleStyle: { color: "#fff", borderColor: "#0e6b8a" }, moveHandleSize: 0,
+            dataBackground: { lineStyle: { color: "#cbd5e1" }, areaStyle: { color: "#e2e8f0", opacity: .6 } },
+            selectedDataBackground: { lineStyle: { color: "#0e6b8a" }, areaStyle: { color: "#bfe0ec" } },
+            textStyle: { color: "#64748b", fontSize: 10 },
+          },
+        ];
+      }
+      var busChart = chart("c-bus");
+      busChart.off("datazoom");
+      busChart.setOption(busOpt, true);
+      if (busZoom) {
+        // Saat di-zoom, tampilkan lebih banyak label sesuai jumlah bar yang terlihat.
+        var busCurStep = busStep;
+        busChart.on("datazoom", function () {
+          var dz = (busChart.getOption().dataZoom || [])[0];
+          if (!dz) return;
+          var s = dz.start != null ? dz.start : 0, e = dz.end != null ? dz.end : 100;
+          var vis = Math.max(1, Math.round((e - s) / 100 * busEntries.length));
+          var step = Math.max(1, Math.ceil(vis * 10.4 / busW));
+          if (step !== busCurStep) {
+            busCurStep = step;
+            busChart.setOption({ xAxis: { axisLabel: { interval: step - 1 } } });
+          }
+        });
+      }
     }
-    vbar("c-bus", busItems, {
-      barMaxWidth: 16, rotate: 42, fontSize: 9, label: false, grid: { bottom: 12 },
-      colorFn: function (name) { return name === "Lainnya" ? "#94a3b8" : RED; },
-    });
 
     /* --- 19. Hari Kecelakaan and Hari Bebas Kecelakaan (100% stacked) --- */
     var hari = months.map(function (m) {

@@ -270,6 +270,7 @@ main { padding: 20px 22px 32px; max-width: 1560px; margin: 0 auto; }
 
 .chart { width: 100%; height: 256px; }
 .chart.tall { height: 316px; }
+#c-bus { height: 400px; }
 .chart.short { height: 200px; }
 
 /* Small multiples (Tren Per Minggu Pelanggaran yang Sering Terjadi) */
