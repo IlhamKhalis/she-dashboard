@@ -2,6 +2,7 @@ name: Refresh data dari Google Sheets
 
 # Kapan jalan:
 #   - otomatis tiap 3 jam (UTC) — ubah cron di bawah bila perlu
+#   - lokasi baru otomatis di-geocode (Nominatim/OpenStreetMap) & disimpan di data/geocode-cache.json
 #   - manual: tab Actions -> "Refresh data dari Google Sheets" -> Run workflow
 on:
   workflow_dispatch:
@@ -63,7 +64,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/data.json data/pelanggaran.json data/raw/insiden-sheet.csv data/raw/pm-85-2018.csv data/raw/pelanggaran-sheet.xlsx
+          git add data/data.json data/pelanggaran.json data/geocode-cache.json data/raw/insiden-sheet.csv data/raw/pm-85-2018.csv data/raw/pelanggaran-sheet.xlsx
           if git diff --cached --quiet; then
             echo "Tidak ada berkas yang berubah — tidak perlu commit."
             exit 0

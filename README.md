@@ -37,7 +37,8 @@ she-dashboard/
 │  └─ input.js             logika form input (POST + antrean lokal)
 ├─ data/
 │  ├─ data.json            olahan Data Kecelakaan + PM 85/2018 (dipakai index.html)
-│  ├─ pelanggaran.json     olahan sheet Pelanggaran (dipakai pelanggaran.html)
+│  ├─ pelanggaran.json     olahan sheet Pelanggaran (dipakai pelanggaran.html, termasuk lat/lon)
+│  ├─ geocode-cache.json   cache geocode teks LOKASI -> [lat, lon] (Nominatim/OpenStreetMap)
 │  ├─ import.sql           INSERT MySQL tabel insiden + exposure_bulanan
 │  ├─ import-pelanggaran.sql  INSERT MySQL tabel pelanggaran
 │  └─ raw/                 file mentah hasil unduhan
@@ -57,7 +58,7 @@ she-dashboard/
 │     └─ refresh-data.yml  GitHub Actions: refresh data/*.json otomatis dari Google Sheets
 └─ scripts/
    ├─ build-data.mjs          ★ olah sheet Kecelakaan + PM 85/2018
-   ├─ build-pelanggaran.mjs   ★ olah sheet Pelanggaran (xlsx)
+   ├─ build-pelanggaran.mjs   ★ olah sheet Pelanggaran (xlsx) + geocode lokasi baru (Nominatim/OSM)
    └─ serve.mjs               server lokal
 ```
 
@@ -196,14 +197,18 @@ yang kolom DRIVER 1/2/MELANGGAR-nya kosong dan tanggalnya di kolom G — 5 di an
 5. **Berdasarkan Shift** — donut Siang 49,6% vs Malam 50,4%.
 6. **Jenis Kejadian Berdasarkan Shift** — batang bertumpuk per jenis detail (Siang amber, Malam gelap).
 7. **Driver yang Sering Melanggar** — batang top 10 (Triyono 21, Silva Praditya 17, Eko Suprianto 14, ...).
-8. **Peta sebaran lokasi** — bubble map Leaflet/OpenStreetMap: satu bulatan per kota/kabupaten,
-   ukurannya proporsional terhadap jumlah pelanggaran (gaya bubble map Looker, `radius = 3.4 + 3√n`,
-   maks. 34 px), warna = grup unit dominan (legenda grup + catatan "ukuran bulatan = jumlah
-   pelanggaran"). Teks `LOKASI` diparse per komponen alamat — bagian nama jalan dilewati lebih dulu
-   agar nama jalan seperti *Jalan Raya Denpasar–Gilimanuk* tidak dianggap kota Denpasar — lalu
-   komponen dicek dari yang paling spesifik (kota/kabupaten sebelum provinsi). Koordinat perkiraan
-   pusat kota/kabupaten diambil dari tabel `GEO` di `assets/pelanggaran.js`. Hover menampilkan
-   tooltip jumlah + grup dominan; klik bulatan membuka modal rincian baris lokasi tersebut.
+8. **Peta sebaran lokasi** — bubble map Leaflet/OpenStreetMap ala Looker: **satu bulatan per titik
+   alamat** hasil geocode teks `LOKASI` (lat/lon per baris di `data/pelanggaran.json`, sumber
+   Nominatim/OpenStreetMap yang di-cache di `data/geocode-cache.json`; alamat yang sama digabung dan
+   titik yang koordinatnya sama dijadikan satu bulatan). Ukuran bulatan proporsional jumlah
+   pelanggaran (`radius = 2.6 + 2.9√n`, maks. 30 px), warna = grup unit dominan, fill semi
+   transparan + garis putih. Alamat yang belum/tidak ditemukan di-geocode memakai perkiraan pusat
+   kota/kabupaten dari tabel `GEO` di `assets/pelanggaran.js` (nama jalan dilewati agar *Jalan Raya
+   Denpasar–Gilimanuk* tidak dianggap kota Denpasar; hasil geocode yang > 160 km dari kota di teks
+   alamat ditolak). Hover menampilkan tooltip alamat + jumlah + grup dominan; klik bulatan membuka
+   modal rincian baris lokasi tersebut. Lokasi baru otomatis di-geocode saat build / GitHub Actions
+   (hanya alamat baru yang memanggil API; `node scripts/build-pelanggaran.mjs --no-geocode` untuk
+   build offline tanpa jaringan).
 9. **Berdasarkan Grup Unit** — batang top 9 grup + *Lainnya*.
 10. **Pelanggaran Berdasarkan Jenis Kejadian 2026** — batang bertumpuk per jenis detail, seri = bulan Januari–Desember.
 11. **Tren Per Minggu Pelanggaran yang Sering Terjadi** — 6 grafik kecil garis/area per minggu untuk 6 jenis teratas (Menggunakan HP, Menggeser/Menutup Kamera, Merokok, Membahayakan Pengguna Jalan Lain, Kamera Tidak Pas, Perlambatan Mendadak).
@@ -467,7 +472,7 @@ Cara kerja:
 | Nama kolom spreadsheet kecelakaan | `ALIAS` di `assets/app.js` dan mapping `C`/`P` di `scripts/build-data.mjs` |
 | Mapping kolom & ID sheet pelanggaran | konstanta `SHEET_ID` dan `clean`/`rowsToRecords` di `scripts/build-pelanggaran.mjs` |
 | Daftar jenis yang bukan pelanggaran | konstanta `BUKAN_PELANGGARAN` di `scripts/build-pelanggaran.mjs`, `assets/pelanggaran.js`, `assets/input.js`, `api/pelanggaran.php`, `apps-script/Code.gs` |
-| Koordinat peta lokasi pelanggaran | objek `GEO` di `assets/pelanggaran.js` |
+| Koordinat peta lokasi pelanggaran | geocode Nominatim/OSM via `scripts/build-pelanggaran.mjs` + cache `data/geocode-cache.json`; fallback pusat kota/kabupaten di objek `GEO` `assets/pelanggaran.js` |
 | Ukuran kartu grafik | `index.html` / `pelanggaran.html`, class `w4` `w6` `w8` `w12` |
 | Rumus AR/SI | `computeLimits()` dan blok `monthly` di `assets/app.js` |
 | Bucket usia / masa kerja | `ageBucket()` / `BUCKETS` di `assets/app.js`, `normBucket()` di `scripts/build-data.mjs` |

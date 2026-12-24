@@ -30,8 +30,11 @@ const args = process.argv.slice(2);
 const doFetch = args.includes("--fetch");
 const doSql = args.includes("--sql");
 const forceSample = args.includes("--sample");
+const noGeocode = args.includes("--no-geocode");
+const GEO_CACHE_FILE = path.join(root, "data", "geocode-cache.json");
 
 const pad = (n) => String(n).padStart(2, "0");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------------- Util ---------------- */
 const MONTHS = {
@@ -43,6 +46,118 @@ const MONTHS = {
 
 function clean(s) {
   return String(s ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/* ---------------- Geocode teks LOKASI (cache di data/geocode-cache.json) ----------------
+   Teks LOKASI berasal dari Google Maps (nama jalan + desa + kecamatan + kota/kabupaten).
+   Nominatim/OpenStreetMap dipakai gratis tanpa API key (maks. 1 permintaan/detik) untuk
+   mendapat titik jalan/desa yang mendekati tampilan peta Looker. Hasil disimpan per teks
+   lokasi, jadi refresh berikutnya hanya memanggil API untuk alamat yang benar-benar baru. */
+function bacaCacheGeo() {
+  try {
+    const j = JSON.parse(fs.readFileSync(GEO_CACHE_FILE, "utf8"));
+    if (j && typeof j.places === "object") return { meta: j.meta || {}, places: j.places };
+  } catch (e) { /* belum ada cache */ }
+  return {
+    meta: {
+      sumber: "Nominatim (OpenStreetMap), sebagian awal via Photon (komoot)",
+      catatan: "lat,lon hasil geocode teks LOKASI; null = tidak ditemukan (peta memakai perkiraan pusat kota/kabupaten)",
+    },
+    places: {},
+  };
+}
+function simpanCacheGeo(cache) {
+  const keys = Object.keys(cache.places).sort();
+  const lines = keys.map((k) => "    " + JSON.stringify(k) + ": " + JSON.stringify(cache.places[k]));
+  const txt = "{\n  \"meta\": " + JSON.stringify(cache.meta) +
+    ",\n  \"places\": {\n" + lines.join(",\n") + "\n  }\n}\n";
+  fs.writeFileSync(GEO_CACHE_FILE, txt);
+}
+// Variasi query agar alamat panjang ala Google Maps tetap ketemu di Nominatim:
+// buang wilayah generik ("Nusa Tenggara", "Jawa"), kode pos, dan awalan POI/nomor.
+function variasiAlamat(lokasi) {
+  const asli = clean(lokasi);
+  const parts = asli.split(",").map((s) => s.trim()).filter(Boolean);
+  const generik = new Set(["nusa tenggara", "jawa", "indonesia"]);
+  const inti = parts.filter((s) => !generik.has(s.toLowerCase()) && !/^\d{5}$/.test(s));
+  const out = [asli];
+  if (inti.length) out.push(inti.join(", ") + ", Indonesia");
+  if (inti.length > 1) out.push(inti.slice(1).join(", ") + ", Indonesia");
+  if (inti.length > 3) out.push(inti.slice(1, 4).join(", ") + ", Indonesia");
+  return [...new Set(out)];
+}
+let geoReqTerakhir = 0;
+async function nominatim(q) {
+  // Hormati batas 1 permintaan/detik (jarak antarawal permintaan).
+  const tunggu = 1100 - (Date.now() - geoReqTerakhir);
+  if (tunggu > 0) await sleep(tunggu);
+  geoReqTerakhir = Date.now();
+  const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=id&q=" + encodeURIComponent(q);
+  const res = await fetch(url, {
+    headers: { "User-Agent": "SHE-Dashboard/1.0 (geocode cache; https://github.com/IlhamKhalis/she-dashboard)" },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) return null;
+  const j = await res.json();
+  const f = Array.isArray(j) ? j[0] : null;
+  if (!f) return null;
+  const lon = Number(f.lon), lat = Number(f.lat);
+  // Tolak hasil di luar Indonesia (sering terjadi untuk alamat pendek seperti "3, ...").
+  if (!isFinite(lat) || !isFinite(lon) || lat < -11.5 || lat > 6.5 || lon < 94 || lon > 142) return null;
+  return [Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5];
+}
+async function geocodeSatu(lokasi) {
+  let errTerakhir = null;
+  for (const q of variasiAlamat(lokasi)) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const hasil = await nominatim(q);
+        errTerakhir = null;
+        if (hasil) return hasil;
+        break; // tidak ketemu -> coba variasi berikutnya
+      } catch (e) {
+        errTerakhir = e;
+        if (attempt === 0) await sleep(2000);
+      }
+    }
+    if (errTerakhir) throw errTerakhir; // jaringan/rate limit -> hentikan batch, lanjut lain kali
+  }
+  return null;
+}
+async function lengkapiGeocode(rows) {
+  const cache = bacaCacheGeo();
+  const target = rows.filter((r) => !r.klasifikasi || r.klasifikasi === "Pelanggaran");
+  const uniq = [...new Set(target.map((r) => r.lokasi).filter(Boolean))];
+  const missing = noGeocode ? [] : uniq.filter((l) => !(l in cache.places));
+  if (missing.length) {
+    console.log(`geocode: ${missing.length} lokasi baru -> Nominatim/OpenStreetMap (${uniq.length - missing.length} dari cache)...`);
+    let i = 0;
+    for (const l of missing) {
+      try {
+        cache.places[l] = await geocodeSatu(l);
+      } catch (e) {
+        console.log(`  geocode dihentikan sementara: ${e.message || e} (${missing.length - i} lokasi menyusul saat build berikutnya)`);
+        break;
+      }
+      i++;
+      if (i % 20 === 0 || i === missing.length) {
+        cache.meta.diperbarui = new Date().toISOString();
+        simpanCacheGeo(cache);
+        console.log(`  geocode ${i}/${missing.length} — terakhir ${cache.places[l] ? "OK" : "tidak ketemu"}: ${l.slice(0, 64)}`);
+      }
+    }
+    cache.meta.diperbarui = new Date().toISOString();
+    simpanCacheGeo(cache);
+  }
+  let terisi = 0;
+  for (const r of rows) {
+    const g = r.lokasi ? cache.places[r.lokasi] : null;
+    if (Array.isArray(g) && g.length === 2) { r.lat = g[0]; r.lon = g[1]; terisi++; }
+    else { delete r.lat; delete r.lon; }
+  }
+  console.log(`geocode: ${terisi}/${rows.length} baris punya koordinat alamat (cache ${Object.keys(cache.places).length} lokasi)`);
+  return rows;
 }
 
 // "01 Nov 2025 09:20:51 WIB" | "1 Sept 2026\n08:55:00 WIB" | "4 Sept 2026 08:46:00"
@@ -284,6 +399,8 @@ if (forceSample) {
 } else {
   throw new Error("File data/raw/pelanggaran-sheet.xlsx belum ada. Jalankan: node scripts/build-pelanggaran.mjs --fetch  (atau tambahkan --sample untuk data contoh).");
 }
+
+if (!forceSample) rows = await lengkapiGeocode(rows);
 
 const out = {
   meta: {
