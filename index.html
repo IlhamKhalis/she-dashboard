@@ -14,7 +14,7 @@
 
 <header class="topbar">
   <div class="brand">
-    <div class="logo">SHE</div>
+    <div class="logo logo-mtrans"><img src="assets/logo-mtrans.png" alt="MTrans — PT KACEBE MURNI TRANSPORT" width="640" height="192"></div>
     <div>
       <h1>Dashboard Keselamatan Kerja</h1>
       <p>PT KACEBE MURNI TRANSPORT</p>
@@ -64,6 +64,19 @@
 </div>
 
 <main>
+  <div class="print-head" id="print-head"></div>
+  <div class="toolbar">
+    <div class="toolbar-search">
+      <input type="search" id="q" placeholder="Cari driver / bus…" aria-label="Cari driver atau bus">
+      <button type="button" class="btn-light" id="q-btn">Cari</button>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn-light" id="btn-csv" title="Unduh baris sesuai filter aktif sebagai CSV (siap Excel)">Unduh CSV</button>
+      <button type="button" class="btn-light" id="btn-print" title="Cetak atau simpan sebagai PDF">Cetak / PDF</button>
+      <button type="button" class="btn-light" id="btn-share" title="Salin link dengan filter aktif">Salin link</button>
+    </div>
+  </div>
+
   <section class="kpis kpis-3">
     <div class="kpi red">
       <span>Total Kecelakaan</span>
@@ -195,6 +208,7 @@
 
 <div class="loading" id="loading">Memuat data…</div>
 
+<script src="assets/dashboard-tools.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>

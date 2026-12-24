@@ -367,3 +367,156 @@ footer {
   body { background: #fff; }
   .card, .kpi { box-shadow: none; break-inside: avoid; }
 }
+
+/* ---------- Logo MTrans ---------- */
+.logo.logo-mtrans {
+  width: auto; height: 44px; padding: 0 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; border-radius: 12px;
+  box-shadow: 0 8px 18px -10px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .6);
+}
+.logo.logo-mtrans img { display: block; height: 30px; width: auto; max-width: none; }
+
+/* ---------- Toolbar (pencarian + ekspor) ---------- */
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  justify-content: space-between; margin: 0 0 14px;
+}
+.toolbar-search { display: flex; gap: 6px; flex: 1 1 260px; max-width: 430px; }
+.toolbar-search input {
+  flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 12px;
+  border: 1px solid var(--line-2); border-radius: 10px; background: #fff;
+  font-family: inherit; font-size: 13px; color: var(--ink); outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.toolbar-search input::placeholder { color: #94a3b8; }
+.toolbar-search input:focus { border-color: var(--brand-2); box-shadow: 0 0 0 3px rgba(14, 107, 138, .14); }
+.toolbar-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn-light {
+  font-family: inherit; font-size: 12.5px; font-weight: 600; height: 36px;
+  padding: 0 13px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: #fff; color: #334155; cursor: pointer; white-space: nowrap;
+  transition: background .15s, border-color .15s, color .15s, transform .12s;
+}
+.btn-light:hover { background: #f1f5fa; border-color: #b9c8da; color: var(--ink); }
+.btn-light:active { transform: translateY(1px); }
+.toolbar .btn-light { height: 36px; }
+.chart { cursor: pointer; }
+
+/* ---------- Modal detail / pencarian ---------- */
+body.modal-open { overflow: hidden; }
+.modal { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 18px; }
+.modal[hidden] { display: none; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(15, 23, 42, .56); backdrop-filter: blur(3px); }
+.modal-dialog {
+  position: relative; display: flex; flex-direction: column;
+  width: min(1100px, 100%); max-height: min(88vh, 920px);
+  background: #fff; border-radius: 16px; overflow: hidden;
+  box-shadow: 0 30px 80px -20px rgba(15, 23, 42, .55);
+  animation: modalIn .16s ease-out;
+}
+@keyframes modalIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+.modal-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 14px 18px 12px; border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #fbfdff, #f4f8fc);
+}
+.modal-title-wrap { min-width: 0; }
+.modal-title-wrap h3 { margin: 0; font-size: 15.5px; color: var(--ink); line-height: 1.3; overflow-wrap: anywhere; }
+.modal-title-wrap p { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+.modal-x {
+  flex: 0 0 auto; width: 32px; height: 32px; border: 0; border-radius: 9px;
+  background: #e9f0f7; color: #475569; font-size: 20px; line-height: 1; cursor: pointer;
+}
+.modal-x:hover { background: #dde7f2; color: var(--ink); }
+.modal-x:focus { outline: none; }
+.modal-x:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+.modal-body { padding: 10px 18px 16px; overflow: auto; }
+.modal-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 18px; border-top: 1px solid var(--line); background: #fbfcfe;
+  font-size: 11.5px; color: var(--muted);
+}
+.modal-note { flex: 1 1 auto; min-width: 0; }
+.btn-modal {
+  font-family: inherit; background: var(--brand); color: #fff; border: 0;
+  border-radius: 9px; padding: 7px 16px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.btn-modal:hover { background: #16405f; }
+.modal-sec-title { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; font-size: 13px; color: #1e293b; }
+.modal-sec-title:first-child { margin-top: 2px; }
+.modal-count { background: #eef3f9; color: #475569; border-radius: 999px; padding: 1px 9px; font-size: 11px; font-weight: 700; }
+.modal-table-wrap { border: 1px solid var(--line); border-radius: 10px; overflow: auto; max-height: 58vh; }
+.modal-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.modal-table th {
+  position: sticky; top: 0; z-index: 1; background: #f1f6fb; text-align: left;
+  padding: 7px 10px; font-size: 10.5px; letter-spacing: .5px; text-transform: uppercase;
+  color: #64748b; border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+.modal-table td { padding: 6px 10px; border-bottom: 1px solid #eef2f7; color: #334155; vertical-align: top; }
+.modal-table tr:last-child td { border-bottom: 0; }
+.modal-table tbody tr:hover { background: #f7fbff; }
+.modal-table td.nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.modal-empty {
+  padding: 24px 16px; text-align: center; color: #7c8aa0; font-size: 12.5px;
+  border: 1px dashed var(--line-2); border-radius: 10px; background: #fbfcfe; line-height: 1.6;
+}
+.modal-sec-note { margin: 6px 2px 0; font-size: 11.5px; color: #94a3b8; }
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 22px; z-index: 100;
+  transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
+  max-width: calc(100vw - 32px); text-align: center;
+  background: #0f172a; color: #fff; padding: 9px 16px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; line-height: 1.35;
+  box-shadow: 0 14px 30px -12px rgba(15, 23, 42, .65);
+  transition: opacity .18s, transform .18s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.ok { background: #0f766e; }
+.toast.warn { background: #b45309; }
+.toast.err { background: #b91c1c; }
+
+/* ---------- Header cetak ---------- */
+.print-head { display: none; }
+
+@media (max-width: 760px) {
+  .toolbar { align-items: stretch; }
+  .toolbar-search { max-width: none; flex-basis: 100%; }
+  .toolbar-actions { width: 100%; }
+  .toolbar-actions .btn-light { flex: 1 1 auto; }
+  .logo.logo-mtrans { height: 38px; padding: 0 9px; }
+  .logo.logo-mtrans img { height: 25px; }
+  .modal { padding: 8px; }
+  .modal-dialog { max-height: 92vh; border-radius: 13px; }
+  .modal-body { padding: 8px 12px 12px; }
+  .modal-head, .modal-foot { padding-left: 12px; padding-right: 12px; }
+  .modal-note { display: none; }
+  .modal-foot { justify-content: flex-end; }
+}
+
+@media print {
+  @page { size: A4 landscape; margin: 9mm; }
+  .filters, .topmeta, .loading, .toolbar, .tabs, .modal, .toast { display: none !important; }
+  body { background: #fff !important; font-size: 12px; }
+  .topbar {
+    background: #fff !important; color: #0f172a; padding: 0 0 8px;
+    border-bottom: 2px solid #0f172a; margin-bottom: 8px;
+  }
+  .topbar::after { display: none; }
+  .brand p { color: #475569; }
+  .logo.logo-mtrans { box-shadow: none; border: 1px solid #cbd5e1; }
+  .print-head { display: block; margin: 0 0 10px; padding: 2px 0 8px; border-bottom: 1px solid #cbd5e1; }
+  .print-head h2 { margin: 0 0 3px; font-size: 15px; color: #0f172a; }
+  .print-head p { margin: 0; font-size: 10.5px; color: #475569; }
+  main { padding: 6px 0 0; max-width: none; }
+  .card, .kpi { box-shadow: none; border-color: #cbd5e1; break-inside: avoid; }
+  .kpi:hover, .card:hover { transform: none; box-shadow: none; }
+  .grid { gap: 10px; }
+  .chart { height: 235px; }
+  .chart.tall { height: 270px; }
+  .sm-item { break-inside: avoid; background: #fff; }
+  .map { height: 300px; }
+  footer { border-top: 1px solid #cbd5e1; padding: 8px 0 0; margin-top: 6px; }
+}

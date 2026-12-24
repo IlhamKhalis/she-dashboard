@@ -13,7 +13,7 @@
 
 <header class="topbar">
   <div class="brand">
-    <div class="logo">SHE</div>
+    <div class="logo logo-mtrans"><img src="assets/logo-mtrans.png" alt="MTrans — PT KACEBE MURNI TRANSPORT" width="640" height="192"></div>
     <div>
       <h1>Dashboard Keselamatan Kerja</h1>
       <p>PT KACEBE MURNI TRANSPORT</p>
@@ -67,6 +67,7 @@
         <div class="field">
           <label for="k-tanggal">Tanggal <i>*</i></label>
           <input type="date" id="k-tanggal" name="tanggal" required>
+          <span class="hint">Tidak boleh tanggal di masa depan.</span>
           <span class="err"></span>
         </div>
         <div class="field">
@@ -212,6 +213,8 @@
       </div>
     </section>
 
+    <div class="dup-warn" id="k-dup-warn" role="status" hidden></div>
+
     <div class="form-actions">
       <button type="button" class="btn-ghost" data-reset="kecelakaan">Reset form</button>
       <button type="submit" class="btn-primary" id="btn-submit-kecelakaan">Simpan Data Kecelakaan</button>
@@ -233,6 +236,7 @@
         <div class="field">
           <label for="c-tanggal">Tanggal <i>*</i></label>
           <input type="date" id="c-tanggal" name="tanggal" required>
+          <span class="hint">Tidak boleh tanggal di masa depan.</span>
           <span class="err"></span>
         </div>
         <div class="field">
@@ -323,6 +327,8 @@
         </div>
       </div>
     </section>
+
+    <div class="dup-warn" id="c-dup-warn" role="status" hidden></div>
 
     <div class="form-actions">
       <button type="button" class="btn-ghost" data-reset="control">Reset form</button>

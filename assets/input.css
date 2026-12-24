@@ -413,3 +413,29 @@
   .form-actions .btn-primary, .form-actions .btn-ghost { width: 100%; }
   .topbar .tabs { width: 100%; overflow-x: auto; }
 }
+
+/* ---------- Autocomplete driver / bus / grup / jenis ---------- */
+.entry-form .field { position: relative; }
+.ac-list {
+  position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; z-index: 45;
+  background: #fff; border: 1px solid var(--line-2, #cbd5e1); border-radius: 10px;
+  box-shadow: 0 18px 36px -16px rgba(15, 23, 42, .35);
+  max-height: 232px; overflow: auto; padding: 4px;
+}
+.ac-list[hidden] { display: none; }
+.ac-item {
+  padding: 7px 10px; border-radius: 7px; font-size: 13px; color: #1e293b;
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ac-item:hover, .ac-item.active { background: #eaf3fb; color: #0f2c44; }
+.ac-item b { color: #b3301f; font-weight: 700; }
+.ac-item.active b, .ac-item:hover b { color: #8f1f12; }
+
+/* ---------- Peringatan duplikat ---------- */
+.dup-warn {
+  margin: 0 0 12px; padding: 10px 14px; border-radius: 11px;
+  background: #fff7e8; border: 1px solid #f3d7a2; color: #7c4d05;
+  font-size: 12.5px; line-height: 1.5;
+}
+.dup-warn[hidden] { display: none; }
+.dup-warn b { font-weight: 700; }

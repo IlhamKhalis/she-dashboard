@@ -328,6 +328,11 @@
   /* ---------------- State ---------------- */
   var DATA = { rows: [], meta: {}, totalMentah: 0 };
   var state = { from: "", to: "", tahun: "", jenis: "", grup: "", shift: "" };
+  var lastRows = [];
+  var lastMonths = [];
+  var lastCtx = {};
+  var urlHydrated = false;
+  var drillBound = false;
 
   function matchNonDate(r) {
     if (state.jenis && r.jenis !== state.jenis) return false;
@@ -405,12 +410,14 @@
   /* ---------------- Render ---------------- */
   function render() {
     var rows = filtered();
+    lastRows = rows;
     var years = Array.from(new Set(rows.map(function (r) { return r.tanggal.slice(0, 4); }))).sort();
     var curYear = state.tahun || (years.length ? years[years.length - 1] : (DATA.defaultYear || ""));
     var multiYear = years.length > 1;
     var months = state.tahun
       ? (function () { var a = []; for (var m = 1; m <= 12; m++) a.push(state.tahun + "-" + String(m).padStart(2, "0")); return a; })()
       : Array.from(new Set(rows.map(function (r) { return r.bulan; }))).sort();
+    lastMonths = months;
     var monthType = multiYear && !state.tahun;
 
     /* --- KPI + sparkline --- */
@@ -435,6 +442,8 @@
     var weekCats = [];
     for (var w = 1; w <= 52; w++) weekCats.push(String(w));
     var prevYear = curYear ? String(Number(curYear) - 1) : "";
+    lastCtx.curYear = curYear;
+    lastCtx.prevYear = prevYear;
     function weeklyCounts(list, year) {
       var arr = weekCats.map(function () { return 0; });
       list.forEach(function (r) {
@@ -562,6 +571,7 @@
     /* --- 8. Berdasarkan Grup Unit (top 9 + Lainnya) --- */
     var grupAll = countBy(rows, function (r) { return r.grupUnit; });
     var grupItems;
+    lastCtx.grupTop = grupAll.length > 9 ? grupAll.slice(0, 9).map(function (d) { return d[0]; }) : null;
     if (grupAll.length > 9) {
       var rest = grupAll.slice(9).reduce(function (s, d) { return s + d[1]; }, 0);
       grupItems = grupAll.slice(0, 9).slice();
@@ -581,6 +591,7 @@
       emptyGraphic("c-kejadian");
     } else {
       var stackMonths = months.filter(function (m) { return rows.some(function (r) { return r.bulan === m; }); });
+      lastCtx.kejadianMonths = stackMonths.map(function (m) { return { name: monthName(m), m: m }; });
       chart("c-kejadian").setOption({
         grid: { left: 10, right: 16, top: 62, bottom: 8, containLabel: true },
         tooltip: TOOLTIP,
@@ -619,6 +630,204 @@
     } else {
       notice.hidden = true;
     }
+    syncUrl();
+  }
+
+  /* ---------------- Ekspor, bagikan, drill-down, pencarian ---------------- */
+  function fmtTgl(iso) {
+    return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "—";
+  }
+
+  function filterSummary() {
+    var parts = [state.tahun ? "Tahun " + state.tahun : "Semua tahun"];
+    if (state.from || state.to) parts.push(fmtTgl(state.from) + " – " + fmtTgl(state.to));
+    if (state.jenis) parts.push("Jenis: " + state.jenis);
+    if (state.grup) parts.push("Grup: " + state.grup);
+    if (state.shift) parts.push("Shift: " + state.shift);
+    return "Filter: " + parts.join(" · ");
+  }
+
+  function syncUrl() {
+    if (!window.SHEUI) return;
+    SHEUI.setParams({
+      tahun: state.tahun || "", from: state.from || "", to: state.to || "",
+      jenis: state.jenis || "", grup: state.grup || "", shift: state.shift || "",
+    });
+  }
+
+  function hydrateUrl() {
+    var p = window.SHEUI ? SHEUI.getParams() : null;
+    function g(k) { return (p && p.get(k)) || ""; }
+    var q = { tahun: g("tahun"), from: g("from"), to: g("to"), jenis: g("jenis"), grup: g("grup"), shift: g("shift") };
+    var years = DATA.years || [];
+    var hasRange = q.tahun || q.from || q.to;
+    if (q.tahun && !q.from && !q.to) {
+      setTahun(years.indexOf(q.tahun) > -1 ? q.tahun : DATA.defaultYear);
+    } else if (hasRange) {
+      state.tahun = q.tahun && years.indexOf(q.tahun) > -1 ? q.tahun : "";
+      state.from = /^\d{4}-\d{2}-\d{2}$/.test(q.from) ? q.from : DATA.minDate;
+      state.to = /^\d{4}-\d{2}-\d{2}$/.test(q.to) ? q.to : DATA.maxDate;
+      if (state.from < DATA.minDate) state.from = DATA.minDate;
+      if (state.to > DATA.maxDate) state.to = DATA.maxDate;
+      if (state.from > state.to) { state.from = DATA.minDate; state.to = DATA.maxDate; state.tahun = ""; }
+      $("f-from").value = state.from; $("f-to").value = state.to; $("f-tahun").value = state.tahun;
+    } else {
+      setTahun(DATA.defaultYear);
+    }
+    $("f-jenis").value = q.jenis; $("f-grup").value = q.grup; $("f-shift").value = q.shift;
+    state.jenis = $("f-jenis").value;
+    state.grup = $("f-grup").value;
+    state.shift = $("f-shift").value;
+  }
+
+  var CSV_HEADERS = ["ID", "Tanggal", "Jam", "Driver", "Grup Unit", "Bus", "Jenis Pelanggaran", "Kategori Kejadian", "Klasifikasi", "Shift", "Lokasi", "Tindakan"];
+  var DETAIL_HEADERS = ["Tanggal", "Jam", "Driver", "Grup Unit", "Bus", "Jenis Pelanggaran", "Shift", "Lokasi", "Tindakan"];
+
+  function byDateDesc(a, b) {
+    var ka = a.tanggal + " " + (a.jam || ""), kb = b.tanggal + " " + (b.jam || "");
+    return ka < kb ? 1 : ka > kb ? -1 : 0;
+  }
+
+  function detailRow(r) {
+    return [r.tanggal, r.jam || "—", r.driver, r.grupUnit, r.bus, r.jenis, r.shift, r.lokasi || "—", r.tindakan || "—"];
+  }
+
+  function exportCSV() {
+    if (!window.SHEUI) return;
+    var rows = filtered().slice().sort(byDateDesc);
+    if (!rows.length) { SHEUI.toast("Tidak ada baris untuk diekspor.", "warn"); return; }
+    SHEUI.downloadCSV("pelanggaran-she-" + SHEUI.stamp() + ".csv", CSV_HEADERS, rows.map(function (r) {
+      return [r.id, r.tanggal, r.jam, r.driver, r.grupUnit, r.bus, r.jenis, r.kejadian, "Pelanggaran", r.shift, r.lokasi, r.tindakan];
+    }));
+    SHEUI.toast(nf.format(rows.length) + " baris pelanggaran diunduh sebagai CSV.", "ok");
+  }
+
+  function fillPrintHead() {
+    var el = $("print-head");
+    if (!el || !window.SHEUI) return;
+    el.innerHTML = "<h2>Laporan Dashboard Pelanggaran — PT KACEBE MURNI TRANSPORT</h2>" +
+      "<p>" + SHEUI.esc(filterSummary()) + " · " + nf.format(lastRows.length) + " pelanggaran · Dicetak " +
+      SHEUI.esc(new Date().toLocaleString("id-ID")) + "</p>";
+  }
+
+  function printReport() {
+    if (window.SHEUI) SHEUI.closeModal();
+    fillPrintHead();
+    setTimeout(function () { window.print(); }, 40);
+  }
+
+  function shareLink() {
+    if (!window.SHEUI) return;
+    syncUrl();
+    SHEUI.copyText(location.href).then(function (ok) {
+      SHEUI.toast(ok ? "Link dengan filter aktif disalin — tinggal tempel & bagikan." :
+        "Gagal menyalin otomatis. Salin link dari address bar.", ok ? "ok" : "warn");
+    });
+  }
+
+  function openRows(title, rows) {
+    if (!window.SHEUI) return;
+    var list = rows.slice().sort(byDateDesc);
+    SHEUI.openModal({
+      title: title,
+      subtitle: nf.format(list.length) + " baris · " + filterSummary(),
+      footNote: "Klik grafik atau gunakan pencarian untuk melihat detail baris. Data mengikuti filter aktif.",
+      sections: [{
+        title: "Rincian Pelanggaran", headers: DETAIL_HEADERS, rows: list.map(detailRow), count: list.length,
+        empty: "Tidak ada pelanggaran yang cocok dengan pilihan ini.",
+      }],
+    });
+  }
+
+  function monthOf(i) { return lastMonths[i]; }
+  function monthTitle(m) {
+    if (!m) return "—";
+    return BULAN_PANJANG[parseInt(m.slice(5, 7), 10) - 1] + " " + m.slice(0, 4);
+  }
+
+  function runSearch() {
+    var input = $("q");
+    if (!input || !window.SHEUI) return;
+    var q = input.value.trim();
+    if (!q) { input.focus(); SHEUI.toast("Ketik nama driver atau bus yang dicari.", "warn"); return; }
+    var low = q.toLowerCase();
+    var list = lastRows.filter(function (r) {
+      return String(r.driver).toLowerCase().indexOf(low) > -1 || String(r.bus).toLowerCase().indexOf(low) > -1;
+    }).sort(byDateDesc);
+    SHEUI.openModal({
+      title: 'Hasil pencarian "' + q + '"',
+      subtitle: nf.format(list.length) + " dari " + nf.format(lastRows.length) + " pelanggaran sesuai filter aktif",
+      footNote: "Pencarian mencocokkan nama driver dan nickname bus (tidak membedakan huruf besar/kecil).",
+      sections: [{
+        title: "Pelanggaran cocok", headers: DETAIL_HEADERS, rows: list.map(detailRow), count: list.length,
+        empty: "Tidak ada driver atau bus yang cocok dengan \"" + q + "\" pada filter aktif.",
+      }],
+    });
+  }
+
+  function bindDrill() {
+    if (!window.SHEUI) return;
+    function on(id, fn) {
+      if (!$(id)) return;
+      chart(id).on("click", function (p) { try { fn(p); } catch (e) { console.error(e); } });
+    }
+    on("c-bulanan", function (p) {
+      var m = monthOf(p.dataIndex);
+      if (!m) return;
+      openRows("Bulan " + monthTitle(m), lastRows.filter(function (r) { return r.bulan === m; }));
+    });
+    on("c-weekly", function (p) {
+      var wk = parseInt(p.name, 10);
+      var mt = /(\d{4})/.exec(String(p.seriesName || ""));
+      if (!isFinite(wk) || !mt) return;
+      var yr = mt[1];
+      var list;
+      if (yr === lastCtx.curYear) {
+        list = lastRows.filter(function (r) { return r.tanggal.slice(0, 4) === yr && isoWeekNum(r.tanggal) === wk; });
+      } else {
+        // Seri pembanding memakai filter non-tanggal (sama seperti grafik).
+        list = DATA.rows.filter(function (r) {
+          return r.tanggal.slice(0, 4) === yr && matchNonDate(r) && isoWeekNum(r.tanggal) === wk;
+        });
+      }
+      openRows("Minggu ke-" + wk + " · " + yr + (yr === lastCtx.curYear ? "" : " · pembanding"), list);
+    });
+    on("c-jenis", function (p) {
+      openRows("Jenis pelanggaran: " + p.name, lastRows.filter(function (r) { return r.jenis === p.name; }));
+    });
+    on("c-shift", function (p) {
+      openRows("Shift: " + p.name, lastRows.filter(function (r) { return r.shift === p.name; }));
+    });
+    on("c-jenis-shift", function (p) {
+      openRows(p.name + " · shift " + p.seriesName, lastRows.filter(function (r) { return r.jenis === p.name && r.shift === p.seriesName; }));
+    });
+    on("c-driver", function (p) {
+      openRows("Driver: " + p.name, lastRows.filter(function (r) { return r.driver === p.name; }));
+    });
+    on("c-grup", function (p) {
+      var name = String(p.name || "");
+      if (name === "Lainnya" && lastCtx.grupTop) {
+        openRows("Grup unit lainnya (di luar 9 teratas)", lastRows.filter(function (r) { return lastCtx.grupTop.indexOf(r.grupUnit) === -1; }));
+      } else {
+        openRows("Grup unit: " + name, lastRows.filter(function (r) { return r.grupUnit === name; }));
+      }
+    });
+    on("c-kejadian", function (p) {
+      var sname = String(p.seriesName || "");
+      var ms = (lastCtx.kejadianMonths || []).filter(function (x) { return x.name === sname; }).map(function (x) { return x.m; });
+      if (!ms.length) return;
+      openRows(p.name + " · " + sname, lastRows.filter(function (r) { return r.jenis === p.name && ms.indexOf(r.bulan) > -1; }));
+    });
+  }
+
+  function bindTools() {
+    if ($("btn-csv")) $("btn-csv").addEventListener("click", exportCSV);
+    if ($("btn-print")) $("btn-print").addEventListener("click", printReport);
+    if ($("btn-share")) $("btn-share").addEventListener("click", shareLink);
+    if ($("q-btn")) $("q-btn").addEventListener("click", runSearch);
+    var q = $("q");
+    if (q) q.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); runSearch(); } });
+    window.addEventListener("beforeprint", fillPrintHead);
   }
 
   var smCharts = [];
@@ -668,6 +877,18 @@
           lineStyle: { width: 2, color: RED }, itemStyle: { color: RED },
           areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(217,48,37,.35)" }, { offset: 1, color: "rgba(217,48,37,.03)" }]) },
         }],
+      });
+      c.on("click", function (p) {
+        var wk = parseInt(p.name, 10);
+        if (!isFinite(wk)) return;
+        openRows(d[0] + " · minggu ke-" + wk + " · " + curYear, yearRows.filter(function (r) {
+          return r.jenis === d[0] && isoWeekNum(r.tanggal) === wk;
+        }));
+      });
+      title.style.cursor = "pointer";
+      title.title = d[0] + " — klik untuk melihat semua baris tahun " + curYear;
+      title.addEventListener("click", function () {
+        openRows(d[0] + " · " + curYear, yearRows.filter(function (r) { return r.jenis === d[0]; }));
       });
       smCharts.push(c);
     });
@@ -739,6 +960,7 @@
       DATA.maxDate = DATA.rows[DATA.rows.length - 1].tanggal;
       DATA.defaultYear = DATA.maxDate.slice(0, 4);
       var years = Array.from(new Set(DATA.rows.map(function (r) { return r.tanggal.slice(0, 4); }))).sort().reverse();
+      DATA.years = years;
 
       $("f-from").min = DATA.minDate; $("f-from").max = DATA.maxDate;
       $("f-to").min = DATA.minDate; $("f-to").max = DATA.maxDate;
@@ -748,7 +970,10 @@
       fillSelect("f-grup", countBy(DATA.rows, function (r) { return r.grupUnit; }).map(function (d) { return d[0]; }).filter(function (g) { return g !== "Tidak diketahui"; }).sort());
       fillSelect("f-shift", Array.from(new Set(DATA.rows.map(function (r) { return r.shift; }))).filter(function (s) { return s !== "Tidak diketahui"; }).sort().reverse());
 
-      if (!state.from) {
+      if (!urlHydrated) {
+        hydrateUrl();
+        urlHydrated = true;
+      } else if (!state.from) {
         setTahun(DATA.defaultYear);
       } else {
         $("f-from").value = state.from;
@@ -757,6 +982,7 @@
       }
 
       render();
+      if (!drillBound) { bindDrill(); drillBound = true; }
       loading.hidden = true;
       $("status").textContent = nf.format(DATA.rows.length) + " pelanggaran · " + (DATA.__source || "data");
       if (CFG.refreshMs > 0 && !boot.timer) boot.timer = setInterval(function () { boot(true); }, CFG.refreshMs);
@@ -779,5 +1005,6 @@
   });
 
   bindFilters();
+  bindTools();
   boot(false);
 })();

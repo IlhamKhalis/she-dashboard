@@ -66,6 +66,18 @@
     var dd = String(d.getDate()).padStart(2, "0");
     return d.getFullYear() + "-" + mm + "-" + dd;
   }
+  function isValidDateISO(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ""))) return false;
+    var p = String(s).split("-").map(Number);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    return d.getUTCFullYear() === p[0] && d.getUTCMonth() === p[1] - 1 && d.getUTCDate() === p[2];
+  }
+  function isValidTimeHM(s) {
+    return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(s || ""));
+  }
+  function normTxt(s) {
+    return String(s == null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase();
+  }
 
   function showFlash(type, html) {
     var el = $("flash");
@@ -152,6 +164,21 @@
       var v = el ? String(el.value || "").trim() : "";
       if (!v) { setFieldError(form, pair[0], pair[1]); ok = false; }
     });
+    var tglEl = form.elements.tanggal;
+    var tgl = tglEl ? String(tglEl.value || "").trim() : "";
+    if (tgl) {
+      var tglMsg = "";
+      if (!isValidDateISO(tgl)) tglMsg = "Tanggal tidak valid (gunakan format YYYY-MM-DD).";
+      else if (tgl > todayIso()) tglMsg = "Tanggal tidak boleh di masa depan.";
+      else if (tgl < "2020-01-01") tglMsg = "Tanggal minimal 1 Januari 2020.";
+      if (tglMsg) { setFieldError(form, "tanggal", tglMsg); ok = false; }
+    }
+    var jamEl = form.elements.jam;
+    var jam = jamEl ? String(jamEl.value || "").trim() : "";
+    if (jam && !isValidTimeHM(jam)) {
+      setFieldError(form, "jam", "Format jam tidak valid (HH:MM).");
+      ok = false;
+    }
     return ok;
   }
   function applyServerErrors(form, fields) {
@@ -224,6 +251,63 @@
     };
   }
 
+  /* ==================== cek duplikat ==================== */
+  function dupKeyKec(p) {
+    if (!p.tanggal || !p.jam || !str(p.nickname_bus) || !str(p.nama_pengemudi)) return "";
+    return [str(p.tanggal).slice(0, 10), str(p.jam).slice(0, 5), normTxt(p.nickname_bus), normTxt(p.nama_pengemudi)].join("|");
+  }
+  function dupKeyCr(p) {
+    if (!p.tanggal || !p.jam || !str(p.jenis_pelanggaran)) return "";
+    return [str(p.tanggal).slice(0, 10), str(p.jam).slice(0, 5), normTxt(p.nickname_bus),
+      normTxt(p.nama_driver || "Tidak diketahui"), normTxt(p.jenis_pelanggaran)].join("|");
+  }
+  function findDuplicate(kind, payload) {
+    var key = kind === "kecelakaan" ? dupKeyKec(payload) : dupKeyCr(payload);
+    if (!key) return null;
+    var i, r, rk;
+    if (kind === "kecelakaan") {
+      for (i = 0; i < state.kec.length; i++) {
+        r = state.kec[i];
+        rk = dupKeyKec({ tanggal: r.tanggal, jam: r.jam, nickname_bus: r.bus, nama_pengemudi: r.driver });
+        if (rk === key) return {
+          where: "data tersimpan",
+          label: (r.id ? r.id + " · " : "") + fmtDate(r.tanggal) + " " + r.jam + " · " + r.driver + " · " + r.bus
+        };
+      }
+    } else {
+      for (i = 0; i < state.cr.length; i++) {
+        r = state.cr[i];
+        rk = dupKeyCr({ tanggal: r.tanggal, jam: r.jam, nickname_bus: r.bus, nama_driver: r.driver, jenis_pelanggaran: r.jenis });
+        if (rk === key) return {
+          where: "data tersimpan",
+          label: (r.id ? r.id + " · " : "") + fmtDate(r.tanggal) + " " + r.jam + " · " + r.driver + " · " + r.jenis
+        };
+      }
+    }
+    for (i = 0; i < state.queue.length; i++) {
+      var it = state.queue[i];
+      if (!it || it.type !== kind || !it.payload) continue;
+      var qk = kind === "kecelakaan" ? dupKeyKec(it.payload) : dupKeyCr(it.payload);
+      if (qk === key) return {
+        where: "antrean lokal",
+        label: fmtDate(it.payload.tanggal) + " " + (it.payload.jam || "") + " · " +
+          (kind === "kecelakaan" ? it.payload.nama_pengemudi : (it.payload.nama_driver || "Tidak diketahui")) +
+          " · " + (kind === "kecelakaan" ? (it.payload.nickname_bus || "") : it.payload.jenis_pelanggaran)
+      };
+    }
+    return null;
+  }
+  function updateDupWarning(kind) {
+    var box = $(kind === "kecelakaan" ? "k-dup-warn" : "c-dup-warn");
+    if (!box) return;
+    var payload = kind === "kecelakaan" ? payloadKecelakaan() : payloadControl();
+    var dup = findDuplicate(kind, payload);
+    if (!dup) { box.hidden = true; box.innerHTML = ""; return; }
+    box.hidden = false;
+    box.innerHTML = "<b>Kemungkinan data duplikat.</b> Data serupa sudah ada di " + esc(dup.where) + ": " +
+      esc(dup.label) + ". Kamu tetap bisa menyimpan setelah konfirmasi.";
+  }
+
   /* ==================== antrean lokal ==================== */
   function loadQueue() {
     var q = lsGet(LS_QUEUE, []);
@@ -245,6 +329,8 @@
     var list = $("queue-list");
     $("queue-count").textContent = String(state.queue.length);
     panel.hidden = state.queue.length === 0;
+    updateDupWarning("kecelakaan");
+    updateDupWarning("control");
     if (!state.queue.length) { list.innerHTML = ""; return; }
 
     list.innerHTML = state.queue.map(function (item, idx) {
@@ -419,6 +505,112 @@
     dl.innerHTML = values.map(function (v) { return '<option value="' + esc(v) + '"></option>'; }).join("");
   }
 
+  /* ==================== autocomplete (pengganti datalist native) ====================
+   * Datalist tetap dipakai sebagai sumber daftar (diisi loadReference), tetapi
+   * saran ditampilkan lewat dropdown sendiri agar pencocokan bisa di tengah kata
+   * ("agus" menemukan "rm agus efendi") dan bisa dinavigasi dengan keyboard. */
+  function initAutocomplete(input, listId) {
+    input.removeAttribute("list");
+    input.setAttribute("autocomplete", "off");
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-expanded", "false");
+    var wrap = input.closest ? input.closest(".field") : null;
+    if (!wrap) return;
+    var box = document.createElement("div");
+    box.className = "ac-list";
+    box.id = listId + "-ac";
+    box.setAttribute("role", "listbox");
+    box.hidden = true;
+    wrap.appendChild(box);
+    input.setAttribute("aria-controls", box.id);
+
+    var items = [], active = -1;
+
+    function values() {
+      var dl = $(listId);
+      if (!dl) return [];
+      return Array.prototype.map.call(dl.options, function (o) { return o.value; }).filter(Boolean);
+    }
+    function highlight(v, q) {
+      var idx = v.toLowerCase().indexOf(q);
+      if (idx < 0) return esc(v);
+      return esc(v.slice(0, idx)) + "<b>" + esc(v.slice(idx, idx + q.length)) + "</b>" + esc(v.slice(idx + q.length));
+    }
+    function close() {
+      box.hidden = true;
+      box.innerHTML = "";
+      items = []; active = -1;
+      input.setAttribute("aria-expanded", "false");
+    }
+    function choose(v) {
+      input.value = v;
+      close();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    function render() {
+      var q = input.value.trim().toLowerCase();
+      if (!q) { close(); return; }
+      var starts = [], has = [];
+      values().forEach(function (v) {
+        var l = v.toLowerCase();
+        if (l === q) return;
+        if (l.indexOf(q) === 0) starts.push(v);
+        else if (l.indexOf(q) > -1) has.push(v);
+      });
+      items = starts.concat(has).slice(0, 12);
+      if (!items.length) { close(); return; }
+      active = -1;
+      box.innerHTML = items.map(function (v, i) {
+        return '<div class="ac-item" role="option" data-i="' + i + '">' + highlight(v, q) + "</div>";
+      }).join("");
+      box.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    }
+    function setActive(i) {
+      active = i;
+      Array.prototype.forEach.call(box.children, function (el, k) { el.classList.toggle("active", k === i); });
+      if (i >= 0 && box.children[i] && box.children[i].scrollIntoView) {
+        box.children[i].scrollIntoView({ block: "nearest" });
+      }
+    }
+    input.addEventListener("input", render);
+    input.addEventListener("focus", function () { if (input.value.trim()) render(); });
+    input.addEventListener("keydown", function (ev) {
+      if (box.hidden) return;
+      if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        if (items.length) setActive((active + 1) % items.length);
+      } else if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        if (items.length) setActive((active - 1 + items.length) % items.length);
+      } else if (ev.key === "Enter") {
+        if (active >= 0 && items[active] != null) { ev.preventDefault(); choose(items[active]); }
+      } else if (ev.key === "Escape") {
+        close();
+      }
+    });
+    box.addEventListener("mousedown", function (ev) {
+      ev.preventDefault();
+      var t = ev.target.closest ? ev.target.closest(".ac-item") : null;
+      if (!t) return;
+      var i = parseInt(t.getAttribute("data-i"), 10);
+      if (items[i] != null) choose(items[i]);
+    });
+    input.addEventListener("blur", function () { setTimeout(close, 120); });
+    if (typeof MutationObserver !== "undefined") {
+      var dl = $(listId);
+      if (dl) new MutationObserver(function () { if (!box.hidden) render(); }).observe(dl, { childList: true });
+    }
+  }
+  function initAutocompleteAll() {
+    Array.prototype.forEach.call(document.querySelectorAll(".entry-form input[list]"), function (input) {
+      var listId = input.getAttribute("list");
+      if (listId && $(listId)) initAutocomplete(input, listId);
+    });
+  }
+
   function renderRecentKec() {
     var ul = $("recent-kecelakaan");
     var rows = state.kec.slice(0, 5);
@@ -482,6 +674,8 @@
       }
       renderRecentKec();
       renderRecentCr();
+      updateDupWarning("kecelakaan");
+      updateDupWarning("control");
 
       var status = $("status");
       if (dKec || dCr) {
@@ -547,6 +741,7 @@
   function afterReset(kind) {
     if (kind === "kecelakaan") { updateMkHint(); updateTtaHint(); }
     else { updateShiftHint(); updateControlChips(true); }
+    updateDupWarning(kind);
   }
 
   /* ==================== submit ==================== */
@@ -677,7 +872,10 @@
         if (firstBad && firstBad.focus) firstBad.focus();
         return;
       }
-      submitData("kecelakaan", fK, payloadKecelakaan(), $("btn-submit-kecelakaan"));
+      var pK = payloadKecelakaan();
+      var dupK = findDuplicate("kecelakaan", pK);
+      if (dupK && !window.confirm("Data serupa sudah ada di " + dupK.where + ":\n" + dupK.label + "\n\nTetap simpan data ini?")) return;
+      submitData("kecelakaan", fK, pK, $("btn-submit-kecelakaan"));
     });
 
     fC.addEventListener("submit", function (ev) {
@@ -688,7 +886,16 @@
         if (firstBad && firstBad.focus) firstBad.focus();
         return;
       }
-      submitData("control", fC, payloadControl(), $("btn-submit-control"));
+      var pC = payloadControl();
+      var dupC = findDuplicate("control", pC);
+      if (dupC && !window.confirm("Data serupa sudah ada di " + dupC.where + ":\n" + dupC.label + "\n\nTetap simpan data ini?")) return;
+      submitData("control", fC, pC, $("btn-submit-control"));
+    });
+
+    // peringatan duplikat langsung saat isian berubah
+    ["input", "change"].forEach(function (evName) {
+      fK.addEventListener(evName, function () { updateDupWarning("kecelakaan"); });
+      fC.addEventListener(evName, function () { updateDupWarning("control"); });
     });
 
     Array.prototype.forEach.call(document.querySelectorAll("[data-reset]"), function (b) {
@@ -721,9 +928,14 @@
     $("c-jam").addEventListener("change", updateShiftHint);
     $("c-jenis").addEventListener("input", function () { updateControlChips(false); });
 
-    // tanggal default = hari ini (tetap bisa diubah)
+    // tanggal default = hari ini (tetap bisa diubah), tidak boleh di masa depan
+    $("k-tanggal").max = todayIso();
+    $("c-tanggal").max = todayIso();
     if (!$("k-tanggal").value) $("k-tanggal").value = todayIso();
     if (!$("c-tanggal").value) $("c-tanggal").value = todayIso();
+
+    // datalist -> dropdown autocomplete (driver, bus, grup, jenis, rute, tindakan)
+    initAutocompleteAll();
 
     // antrean lokal
     $("queue-export-json").addEventListener("click", exportQueueJson);

@@ -28,8 +28,10 @@ she-dashboard/
 ├─ input.html              Form input Data Kecelakaan & Control Room
 ├─ config.js               ★ URL API MySQL / data JSON, auto-refresh
 ├─ assets/
-│  ├─ styles.css           tampilan responsif
+│  ├─ styles.css           tampilan responsif + gaya cetak (print/PDF)
 │  ├─ input.css            tampilan halaman input
+│  ├─ dashboard-tools.js   bersama: modal detail, unduh CSV, toast, filter via URL
+│  ├─ logo-mtrans.png      logo MTrans di header (latar transparan)
 │  ├─ app.js               logika Dashboard Kecelakaan
 │  ├─ pelanggaran.js       logika Dashboard Pelanggaran
 │  └─ input.js             logika form input (POST + antrean lokal)
@@ -195,6 +197,34 @@ yang kolom DRIVER 1/2/MELANGGAR-nya kosong dan tanggalnya di kolom G — 5 di an
 11. **Tren Per Minggu Pelanggaran yang Sering Terjadi** — 6 grafik kecil garis/area per minggu untuk 6 jenis teratas (Menggunakan HP, Menggeser/Menutup Kamera, Merokok, Membahayakan Pengguna Jalan Lain, Kamera Tidak Pas, Perlambatan Mendadak).
 
 Filter: Tahun, rentang tanggal, Jenis Pelanggaran, Grup Unit, Shift; tombol Reset & Muat ulang.
+
+---
+
+## Fitur bersama kedua dashboard
+
+Semua fitur bekerja statis di GitHub Pages (tanpa backend tambahan), memakai `assets/dashboard-tools.js`.
+
+- **Filter tersimpan di URL & bisa dibagikan** — setiap perubahan filter langsung ditulis ke query
+  string (`history.replaceState`). Parameter Kecelakaan: `tahun`, `from`, `to`, `jenis`, `bus`,
+  `kategori`. Parameter Pelanggaran: `tahun`, `from`, `to`, `jenis`, `grup`, `shift`.
+  Contoh: `pelanggaran.html?tahun=2026&jenis=Menggunakan%20HP&shift=Malam`.
+  Membuka link tersebut langsung menampilkan filter yang sama; tombol **Salin link** menyalin URL
+  lengkap ke clipboard dan menampilkan toast.
+- **Unduh CSV** — tombol **Unduh CSV** mengekspor semua baris pada filter aktif (bukan hanya yang
+  tampil di layar) dengan pemisah `;`, BOM UTF-8 agar rapi di Excel Indonesia, dan penjagaan formula
+  injection (sel berawalan `= + - @` diberi tanda kutip tunggal). Kolom Kecelakaan 16, Pelanggaran 12.
+- **Cetak / PDF** — tombol **Cetak / PDF** memanggil `window.print()`; CSS `@media print` (A4
+  landscape) menyembunyikan filter/tombol/tab, menampilkan header laporan berisi judul, ringkasan
+  filter aktif, jumlah baris, dan waktu cetak, lalu menyusun kartu agar tidak terpotong antar halaman.
+  Pilih *Save as PDF* di dialog cetak browser.
+- **Klik grafik → detail baris** — klik batang/titik/donut/judul grafik kecil membuka modal berisi
+  tabel baris yang membentuk angka tersebut (maks. 300 baris per tampilan; persempit filter atau
+  unduh CSV untuk daftar penuh), sudah diurutkan terbaru, dengan tombol Tutup / Esc / klik latar.
+- **Pencarian cepat driver / bus** — kotak **Cari driver / bus…** (Enter atau tombol Cari) mencari
+  nama pengemudi atau nickname bus tanpa membedakan huruf besar/kecil di antara baris yang lolos
+  filter aktif, lalu menampilkan hasilnya di modal.
+- **Logo MTrans** — logo perusahaan dipasang di header ketiga halaman (badge putih transparan di
+  atas latar topbar). Sumber: `logo-mtrans.png` (640×192, latar abu-abu dihapus).
 
 ---
 
@@ -391,6 +421,21 @@ Cara kerja:
 - **Dashboard** — data baru tampil setelah halaman dashboard dimuat ulang (mode MySQL), atau setelah
   `build-data.mjs --fetch` / `build-pelanggaran.mjs --fetch` dijalankan ulang (mode JSON statis maupun
   Apps Script) lalu di-push.
+- **Autocomplete** — semua kolom yang punya daftar acuan (driver, bus, grup unit, jenis kecelakaan,
+  rute/lokasi, jenis pelanggaran, tindakan) menampilkan dropdown saran yang bisa dicari di tengah
+  kata (mis. ketik `agus` → Agus Joko, Agus Ruspito, Agus Siswanto). Navigasi dengan panah atas/bawah
+  + Enter atau klik; nilai tetap boleh diketik bebas.
+- **Validasi tanggal & jam** — tanggal harus tanggal kalender yang nyata, tidak boleh di masa depan
+  (input `max` = hari ini), dan tidak lebih lampau dari 1 Januari 2020; jam harus berformat `HH:MM`.
+  Pelanggaran ditandai merah di kolom terkait dan fokus pindah ke kolom pertama yang salah.
+- **Peringatan duplikat** — sebelum menyimpan, form membandingkan data dengan JSON tersimpan dan
+  antrean lokal:
+  - Kecelakaan: kunci `tanggal | jam | bus | driver`.
+  - Control Room: kunci `tanggal | jam | bus | driver | jenis pelanggaran`.
+  Jika ada yang mirip, muncul kotak peringatan kuning di bawah form (langsung saat mengisi) dan
+  konfirmasi *"Data serupa sudah ada di … Tetap simpan data ini?"* saat submit. Duplikat tidak
+  diblokir keras karena di data Control Room ada beberapa baris kembar yang sah (mis. satu driver
+  melanggar dua kali di jam yang sama).
 
 ---
 

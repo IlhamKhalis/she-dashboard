@@ -437,6 +437,11 @@
   /* ---------------- State ---------------- */
   var DATA = { rows: [], exposure: [], meta: {}, limits: {}, expMap: {}, pelanggaranBulan: {} };
   var state = { from: "", to: "", jenis: "", bus: "", kategori: "", tahun: "" };
+  var lastRows = [];
+  var lastMonths = [];
+  var lastBusTop = null;
+  var urlHydrated = false;
+  var drillBound = false;
 
   function filtered() {
     return DATA.rows.filter(function (r) {
@@ -461,10 +466,12 @@
   /* ---------------- Render ---------------- */
   function render() {
     var rows = filtered();
+    lastRows = rows;
     var lalin = rows.filter(function (r) { return r.jenis === "Lalu Lintas"; });
     var counted = lalin.filter(function (r) { return KAT3.indexOf(r.kategori) > -1; });
     var berat = lalin.filter(function (r) { return r.kategori === "Berat"; });
     var months = monthList(rows);
+    lastMonths = months;
     var multiYear = new Set(months.map(function (m) { return m.slice(0, 4); })).size > 1;
     var expMap = DATA.expMap;
 
@@ -728,6 +735,7 @@
     /* --- 18. Berdasarkan Nickname Bus --- */
     var busAll = countBy(rows.filter(function (r) { return r.bus && r.bus !== "Tidak diketahui"; }), function (r) { return r.bus; });
     var busItems;
+    lastBusTop = busAll.length > 30 ? busAll.slice(0, 30).map(function (d) { return d[0]; }) : null;
     if (busAll.length > 30) {
       var topBus = busAll.slice(0, 30);
       var restBus = busAll.slice(30).reduce(function (s, d) { return s + d[1]; }, 0);
@@ -803,6 +811,264 @@
     /* --- Meta --- */
     var src = DATA.meta.sumber || DATA.__source || "—";
     $("f-meta").textContent = "Sumber data: " + src + (DATA.meta.diperbarui ? " · diperbarui " + new Date(DATA.meta.diperbarui).toLocaleString("id-ID") : "");
+    syncUrl();
+  }
+
+  /* ---------------- Ekspor, bagikan, drill-down, pencarian ---------------- */
+  function fmtTgl(iso) {
+    return iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "—";
+  }
+
+  function filterSummary() {
+    var parts = [state.tahun ? "Tahun " + state.tahun : "Semua tahun"];
+    if (state.from || state.to) parts.push(fmtTgl(state.from) + " – " + fmtTgl(state.to));
+    if (state.jenis) parts.push("Jenis: " + state.jenis);
+    if (state.bus) parts.push("Bus: " + state.bus);
+    if (state.kategori) parts.push("Kategori: " + state.kategori);
+    return "Filter: " + parts.join(" · ");
+  }
+
+  function syncUrl() {
+    if (!window.SHEUI) return;
+    SHEUI.setParams({
+      tahun: state.tahun || "", from: state.from || "", to: state.to || "",
+      jenis: state.jenis || "", bus: state.bus || "", kategori: state.kategori || "",
+    });
+  }
+
+  function hydrateUrl() {
+    var p = window.SHEUI ? SHEUI.getParams() : null;
+    function g(k) { return (p && p.get(k)) || ""; }
+    var q = { tahun: g("tahun"), from: g("from"), to: g("to"), jenis: g("jenis"), bus: g("bus"), kategori: g("kategori") };
+    var years = DATA.years || [];
+    var hasRange = q.tahun || q.from || q.to;
+    if (q.tahun && !q.from && !q.to) {
+      setTahun(years.indexOf(q.tahun) > -1 ? q.tahun : DATA.defaultYear);
+    } else if (hasRange) {
+      state.tahun = q.tahun && years.indexOf(q.tahun) > -1 ? q.tahun : "";
+      state.from = /^\d{4}-\d{2}-\d{2}$/.test(q.from) ? q.from : DATA.minDate;
+      state.to = /^\d{4}-\d{2}-\d{2}$/.test(q.to) ? q.to : DATA.maxDate;
+      if (state.from < DATA.minDate) state.from = DATA.minDate;
+      if (state.to > DATA.maxDate) state.to = DATA.maxDate;
+      if (state.from > state.to) { state.from = DATA.minDate; state.to = DATA.maxDate; state.tahun = ""; }
+      $("f-from").value = state.from; $("f-to").value = state.to; $("f-tahun").value = state.tahun;
+    } else {
+      setTahun(DATA.defaultYear);
+    }
+    $("f-jenis").value = q.jenis; $("f-bus").value = q.bus; $("f-kategori").value = q.kategori;
+    state.jenis = $("f-jenis").value;
+    state.bus = $("f-bus").value;
+    state.kategori = $("f-kategori").value;
+  }
+
+  var CSV_HEADERS = ["ID", "Tanggal", "Jam", "Jenis", "Kategori", "Bus", "Driver", "Masa Kerja (bulan)", "Masa Kerja", "Usia", "Jenis Lokasi", "Lokasi", "Penyebab", "Jenis Kecelakaan", "TTA", "Meninggal"];
+  var DETAIL_HEADERS = ["Tanggal", "Jam", "Jenis", "Kategori", "Bus", "Driver", "Jenis Kecelakaan", "Penyebab", "Lokasi", "Masa Kerja"];
+
+  function byDateDesc(a, b) {
+    var ka = a.tanggal + " " + (a.jam || ""), kb = b.tanggal + " " + (b.jam || "");
+    return ka < kb ? 1 : ka > kb ? -1 : 0;
+  }
+
+  function detailRow(r) {
+    return [r.tanggal, r.jam || "—", r.jenis, r.kategori, r.bus, r.driver, r.jenisKecelakaan, r.penyebab, r.lokasi, r.masaKerja];
+  }
+
+  function exportCSV() {
+    if (!window.SHEUI) return;
+    var rows = filtered().slice().sort(byDateDesc);
+    if (!rows.length) { SHEUI.toast("Tidak ada baris untuk diekspor.", "warn"); return; }
+    SHEUI.downloadCSV("kecelakaan-she-" + SHEUI.stamp() + ".csv", CSV_HEADERS, rows.map(function (r) {
+      return [r.id, r.tanggal, r.jam, r.jenis, r.kategori, r.bus, r.driver, r.masaKerjaBulan, r.masaKerja, r.usia || "",
+        r.lokasiJenis, r.lokasi, r.penyebab, r.jenisKecelakaan, r.tta ? "Ya" : "Tidak", r.meninggal ? "Ya" : "Tidak"];
+    }));
+    SHEUI.toast(nf.format(rows.length) + " baris kecelakaan diunduh sebagai CSV.", "ok");
+  }
+
+  function fillPrintHead() {
+    var el = $("print-head");
+    if (!el || !window.SHEUI) return;
+    el.innerHTML = "<h2>Laporan Dashboard Kecelakaan — PT KACEBE MURNI TRANSPORT</h2>" +
+      "<p>" + SHEUI.esc(filterSummary()) + " · " + nf.format(lastRows.length) + " insiden · Dicetak " +
+      SHEUI.esc(new Date().toLocaleString("id-ID")) + "</p>";
+  }
+
+  function printReport() {
+    if (window.SHEUI) SHEUI.closeModal();
+    fillPrintHead();
+    setTimeout(function () { window.print(); }, 40);
+  }
+
+  function shareLink() {
+    if (!window.SHEUI) return;
+    syncUrl();
+    SHEUI.copyText(location.href).then(function (ok) {
+      SHEUI.toast(ok ? "Link dengan filter aktif disalin — tinggal tempel & bagikan." :
+        "Gagal menyalin otomatis. Salin link dari address bar.", ok ? "ok" : "warn");
+    });
+  }
+
+  function openRows(title, rows) {
+    if (!window.SHEUI) return;
+    var list = rows.slice().sort(byDateDesc);
+    SHEUI.openModal({
+      title: title,
+      subtitle: nf.format(list.length) + " baris · " + filterSummary(),
+      footNote: "Klik grafik atau gunakan pencarian untuk melihat detail baris. Data mengikuti filter aktif.",
+      sections: [{
+        title: "Rincian Kecelakaan", headers: DETAIL_HEADERS, rows: list.map(detailRow), count: list.length,
+        empty: "Tidak ada insiden yang cocok dengan pilihan ini.",
+      }],
+    });
+  }
+
+  function monthOf(i) { return lastMonths[i]; }
+  function monthTitle(m) {
+    if (!m) return "—";
+    return BULAN_PANJANG[parseInt(m.slice(5, 7), 10) - 1] + " " + m.slice(0, 4);
+  }
+
+  function runSearch() {
+    var input = $("q");
+    if (!input || !window.SHEUI) return;
+    var q = input.value.trim();
+    if (!q) { input.focus(); SHEUI.toast("Ketik nama driver atau bus yang dicari.", "warn"); return; }
+    var low = q.toLowerCase();
+    var list = lastRows.filter(function (r) {
+      return String(r.driver).toLowerCase().indexOf(low) > -1 || String(r.bus).toLowerCase().indexOf(low) > -1;
+    }).sort(byDateDesc);
+    SHEUI.openModal({
+      title: 'Hasil pencarian "' + q + '"',
+      subtitle: nf.format(list.length) + " dari " + nf.format(lastRows.length) + " insiden sesuai filter aktif",
+      footNote: "Pencarian mencocokkan nama driver dan nickname bus (tidak membedakan huruf besar/kecil).",
+      sections: [{
+        title: "Insiden cocok", headers: DETAIL_HEADERS, rows: list.map(detailRow), count: list.length,
+        empty: "Tidak ada driver atau bus yang cocok dengan \"" + q + "\" pada filter aktif.",
+      }],
+    });
+  }
+
+  function bindDrill() {
+    if (!window.SHEUI) return;
+    function on(id, fn) {
+      if (!$(id)) return;
+      chart(id).on("click", function (p) { try { fn(p); } catch (e) { console.error(e); } });
+    }
+    function byMonth(id, onlyLalin, onlyTta, ytd) {
+      on(id, function (p) {
+        var m = monthOf(p.dataIndex);
+        if (!m) return;
+        var list = lastRows.filter(function (r) {
+          if (ytd ? r.bulan.slice(0, 4) !== m.slice(0, 4) || r.bulan > m : r.bulan !== m) return false;
+          if (onlyLalin && r.jenis !== "Lalu Lintas") return false;
+          if (onlyTta && !r.tta) return false;
+          return true;
+        });
+        var title = (ytd ? "Kumulatif s.d. " : "Bulan ") + monthTitle(m) +
+          (onlyTta ? " · akibat TTA driver" : onlyLalin ? " · lalu lintas" : "");
+        openRows(title, list);
+      });
+    }
+    byMonth("c-ar-month", false, false, false);
+    byMonth("c-si-month", false, false, false);
+    byMonth("c-ar-ytd", false, false, true);
+    byMonth("c-si-ytd", false, false, true);
+    byMonth("c-lalin-month", true, false, false);
+    byMonth("c-tta", true, true, false);
+
+    on("c-weekly", function (p) {
+      var wk = parseInt(p.name, 10), yr = String(p.seriesName || "");
+      if (!isFinite(wk) || !yr) return;
+      openRows("Minggu ke-" + wk + " · " + yr + " · lalu lintas", lastRows.filter(function (r) {
+        return r.jenis === "Lalu Lintas" && r.tanggal.slice(0, 4) === yr && isoWeekNum(r.tanggal) === wk;
+      }));
+    });
+    on("c-total-jenis", function (p) {
+      var yr = String(p.name || ""), jenis = String(p.seriesName || "");
+      openRows(yr + " · " + jenis, lastRows.filter(function (r) {
+        return r.tanggal.slice(0, 4) === yr && (jenis === "Lalu Lintas" ? r.jenis === "Lalu Lintas" : r.jenis !== "Lalu Lintas");
+      }));
+    });
+    on("c-kategori", function (p) {
+      var key = null;
+      Object.keys(KAT_LABEL).forEach(function (k) { if (KAT_LABEL[k] === p.name) key = k; });
+      if (!key) key = KAT_ORDER.indexOf(p.name) > -1 ? p.name : null;
+      if (!key) return;
+      openRows("Kategori: " + (KAT_LABEL[key] || key), lastRows.filter(function (r) { return r.kategori === key; }));
+    });
+    on("c-penyebab", function (p) {
+      openRows("Penyebab: " + p.name, lastRows.filter(function (r) { return r.penyebab === p.name; }));
+    });
+    on("c-perilaku", function (p) {
+      openRows("Jenis kecelakaan: " + p.name, lastRows.filter(function (r) { return r.jenisKecelakaan === p.name; }));
+    });
+    on("c-lokasi-jenis", function (p) {
+      openRows("Jenis lokasi: " + p.name, lastRows.filter(function (r) { return r.lokasiJenis === p.name; }));
+    });
+    on("c-lokasi", function (p) {
+      openRows("Lokasi: " + p.name, lastRows.filter(function (r) { return r.lokasi === p.name; }));
+    });
+    on("c-tenure", function (p) {
+      openRows("Masa kerja: " + p.name, lastRows.filter(function (r) { return r.masaKerja === p.name; }));
+    });
+    on("c-usia", function (p) {
+      openRows("Usia: " + p.name, lastRows.filter(function (r) { return ageBucket(r.usia) === p.name; }));
+    });
+    on("c-tenure-trend", function (p) {
+      var m = monthOf(p.dataIndex), b = String(p.seriesName || "");
+      if (!m) return;
+      openRows("Masa kerja " + b + " · " + monthTitle(m), lastRows.filter(function (r) { return r.bulan === m && r.masaKerja === b; }));
+    });
+    on("c-driver", function (p) {
+      openRows("Driver: " + p.name, lastRows.filter(function (r) { return r.driver === p.name; }));
+    });
+    on("c-bus", function (p) {
+      var name = String(p.name || "");
+      if (name === "Lainnya" && lastBusTop) {
+        openRows("Bus lainnya (di luar 30 teratas)", lastRows.filter(function (r) {
+          return r.bus && r.bus !== "Tidak diketahui" && lastBusTop.indexOf(r.bus) === -1;
+        }));
+      } else {
+        openRows("Bus: " + name, lastRows.filter(function (r) { return r.bus === name; }));
+      }
+    });
+    on("c-hari", function (p) {
+      var m = monthOf(p.dataIndex);
+      if (!m) return;
+      var lalin = lastRows.filter(function (r) { return r.jenis === "Lalu Lintas" && r.bulan === m; });
+      if (String(p.seriesName).indexOf("Bebas") > -1) {
+        var accDays = new Set(lalin.map(function (r) { return r.tanggal; })).size;
+        SHEUI.toast("Hari Bebas Kecelakaan " + monthTitle(m) + ": " + Math.max(0, daysInMonth(m) - accDays) + " hari tanpa insiden lalu lintas.", "ok");
+        return;
+      }
+      openRows("Hari Kecelakaan · " + monthTitle(m), lalin);
+    });
+    on("c-korelasi", function (p) {
+      var m = monthOf(p.dataIndex);
+      if (!m) return;
+      if (String(p.seriesName) === "Pelanggaran") {
+        var n = DATA.pelanggaranBulan[m] || 0;
+        SHEUI.openModal({
+          title: "Pelanggaran · " + monthTitle(m),
+          subtitle: nf.format(n) + " pelanggaran pada bulan ini (tidak terpengaruh filter halaman ini)",
+          sections: [{
+            title: "Rincian pelanggaran", rows: [],
+            empty: "Rincian pelanggaran (driver, jenis, shift) ada di Dashboard Pelanggaran. Jumlah pelanggaran bulan ini: " + nf.format(n) + ".",
+          }],
+        });
+        return;
+      }
+      openRows("Insiden lalu lintas · " + monthTitle(m), lastRows.filter(function (r) { return r.bulan === m && r.jenis === "Lalu Lintas"; }));
+    });
+  }
+
+  function bindTools() {
+    if ($("btn-csv")) $("btn-csv").addEventListener("click", exportCSV);
+    if ($("btn-print")) $("btn-print").addEventListener("click", printReport);
+    if ($("btn-share")) $("btn-share").addEventListener("click", shareLink);
+    if ($("q-btn")) $("q-btn").addEventListener("click", runSearch);
+    var q = $("q");
+    if (q) q.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); runSearch(); } });
+    window.addEventListener("beforeprint", fillPrintHead);
   }
 
   /* ---------------- Filter ---------------- */
@@ -875,6 +1141,7 @@
       DATA.minDate = DATA.rows[0].tanggal;
       DATA.maxDate = DATA.rows[DATA.rows.length - 1].tanggal;
       var years = Array.from(new Set(DATA.rows.map(function (r) { return r.tanggal.slice(0, 4); }))).sort().reverse();
+      DATA.years = years;
       DATA.defaultYear = DATA.maxDate.slice(0, 4);
 
       $("f-from").min = DATA.minDate; $("f-from").max = DATA.maxDate;
@@ -883,7 +1150,10 @@
       fillSelect("f-tahun", years);
       fillSelect("f-bus", Array.from(new Set(DATA.rows.map(function (r) { return r.bus; }))).sort());
 
-      if (!state.from) {
+      if (!urlHydrated) {
+        hydrateUrl();
+        urlHydrated = true;
+      } else if (!state.from) {
         setTahun(DATA.defaultYear);
       } else {
         $("f-from").value = state.from;
@@ -892,6 +1162,7 @@
       }
 
       render();
+      if (!drillBound) { bindDrill(); drillBound = true; }
       loading.hidden = true;
       $("status").textContent = nf.format(DATA.rows.length) + " baris · " + (DATA.__source || "data");
       if (CFG.refreshMs > 0 && !boot.timer) boot.timer = setInterval(function () { boot(true); }, CFG.refreshMs);
@@ -910,5 +1181,6 @@
   });
 
   bindFilters();
+  bindTools();
   boot(false);
 })();
