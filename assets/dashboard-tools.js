@@ -98,6 +98,129 @@
     return Promise.resolve(fallbackCopy(text));
   }
 
+  /* ---------------- Unduh grafik (PNG + header laporan) ---------------- */
+  var logoPromise = null;
+
+  function getLogoImage() {
+    if (!logoPromise) {
+      logoPromise = new Promise(function (resolve) {
+        var img = new Image();
+        img.onload = function () { resolve(img); };
+        img.onerror = function () { resolve(null); };
+        img.src = "assets/logo-mtrans.png";
+      });
+    }
+    return logoPromise;
+  }
+
+  function loadDataImage(url) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error("Gagal memuat gambar grafik.")); };
+      img.src = url;
+    });
+  }
+
+  function slugify(s) {
+    return String(s == null ? "" : s).toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "grafik";
+  }
+
+  // Potong teks dengan "…" supaya muat di lebar tertentu.
+  function fitText(ctx, text, maxW) {
+    if (maxW <= 0) return "";
+    if (ctx.measureText(text).width <= maxW) return text;
+    var lo = 0, hi = text.length;
+    while (lo < hi) {
+      var mid = Math.ceil((lo + hi) / 2);
+      if (ctx.measureText(text.slice(0, mid) + "…").width <= maxW) lo = mid; else hi = mid - 1;
+    }
+    return text.slice(0, lo).replace(/\s+$/, "") + "…";
+  }
+
+  // Susun PNG final: header (judul + ringkasan filter + logo MTrans), grafik, footer.
+  function composeChartPNG(chartImg, logoImg, opts) {
+    var S = 2;
+    var W = chartImg.naturalWidth;
+    var chH = chartImg.naturalHeight;
+    var PAD = 26 * S;
+    var headerH = 86 * S;
+    var footerH = 30 * S;
+    var canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = headerH + chH + footerH;
+    var ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    var logoH = 42 * S, logoW = 0;
+    if (logoImg && logoImg.naturalWidth) {
+      logoW = Math.round(logoH * logoImg.naturalWidth / logoImg.naturalHeight);
+      ctx.drawImage(logoImg, W - PAD - logoW, Math.round((headerH - logoH) / 2), logoW, logoH);
+    }
+    var textW = W - PAD * 2 - (logoW ? logoW + 20 * S : 0);
+
+    ctx.textBaseline = "alphabetic";
+    ctx.textAlign = "left";
+    ctx.font = "700 " + (20 * S) + "px 'Segoe UI', Arial, sans-serif";
+    ctx.fillStyle = "#0f2740";
+    ctx.fillText(fitText(ctx, String(opts.title || "Grafik"), textW), PAD, Math.round(36 * S));
+
+    var meta = String(opts.meta || "");
+    if (meta) {
+      ctx.font = "500 " + (11.5 * S) + "px 'Segoe UI', Arial, sans-serif";
+      ctx.fillStyle = "#64748b";
+      ctx.fillText(fitText(ctx, meta, textW), PAD, Math.round(58 * S));
+    }
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(0, headerH, W, Math.max(2, Math.round(1.5 * S)));
+
+    ctx.drawImage(chartImg, 0, headerH);
+
+    var fy = headerH + chH + Math.round(20 * S);
+    ctx.font = "500 " + (10 * S) + "px 'Segoe UI', Arial, sans-serif";
+    ctx.fillStyle = "#94a3b8";
+    var rightTxt = "Diunduh " + new Date().toLocaleString("id-ID");
+    var rightW = ctx.measureText(rightTxt).width;
+    var leftTxt = (opts.doc ? opts.doc + " · " : "") + "PT KACEBE MURNI TRANSPORT · Dashboard SHE";
+    ctx.fillText(fitText(ctx, leftTxt, W - PAD * 2 - rightW - 18 * S), PAD, fy);
+    ctx.textAlign = "right";
+    ctx.fillText(rightTxt, W - PAD, fy);
+    ctx.textAlign = "left";
+    return canvas.toDataURL("image/png");
+  }
+
+  // inst = instance ECharts. opts = { title, meta, fileName (tanpa .png), toastMsg }.
+  function downloadChart(inst, opts) {
+    opts = opts || {};
+    if (!inst) { toast("Grafik belum tersedia.", "warn"); return Promise.resolve(false); }
+    var dataURL;
+    try {
+      dataURL = inst.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#ffffff" });
+    } catch (e) {
+      toast("Grafik belum siap diunduh.", "warn");
+      return Promise.resolve(false);
+    }
+    return Promise.all([loadDataImage(dataURL), getLogoImage()]).then(function (res) {
+      var png = composeChartPNG(res[0], res[1], opts);
+      var name = (opts.fileName || ("grafik-she-" + stamp())) + ".png";
+      var a = document.createElement("a");
+      a.href = png;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast(opts.toastMsg || ("Grafik diunduh sebagai PNG: " + name), "ok");
+      return true;
+    }).catch(function (e) {
+      console.error(e);
+      toast("Gagal mengunduh grafik.", "err");
+      return false;
+    });
+  }
+
   /* ---------------- Modal detail / pencarian ---------------- */
   function ensureModal() {
     if (document.getElementById("she-modal")) return;
@@ -189,5 +312,7 @@
     openModal: openModal,
     closeModal: closeModal,
     stamp: stamp,
+    slugify: slugify,
+    downloadChart: downloadChart,
   };
 })();

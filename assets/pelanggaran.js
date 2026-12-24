@@ -830,6 +830,52 @@
     window.addEventListener("beforeprint", fillPrintHead);
   }
 
+  /* ---------------- Unduh grafik (PNG) ---------------- */
+  var DL_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>';
+
+  function chartMetaLine() {
+    return filterSummary() + " · " + nf.format(lastRows.length) + " pelanggaran";
+  }
+
+  function makeDlButton(title, getInst, opts) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chart-dl";
+    btn.title = 'Unduh grafik "' + title + '" sebagai gambar PNG';
+    btn.setAttribute("aria-label", "Unduh grafik " + title + " sebagai PNG");
+    btn.innerHTML = DL_ICON + "<span>PNG</span>";
+    btn.addEventListener("click", function (ev) {
+      ev.preventDefault(); ev.stopPropagation();
+      var inst = null;
+      try { inst = getInst(); } catch (e) { inst = null; }
+      SHEUI.downloadChart(inst, {
+        title: title,
+        meta: opts.meta(),
+        doc: "Dashboard Pelanggaran",
+        fileName: opts.fileName(),
+      });
+    });
+    return btn;
+  }
+
+  function bindChartDownloads() {
+    if (!window.SHEUI) return;
+    Array.prototype.forEach.call(document.querySelectorAll(".grid .card"), function (card) {
+      var h2 = card.querySelector("h2");
+      var chartEl = card.querySelector(".chart[id]");
+      if (!h2 || !chartEl || card.querySelector(".chart-dl")) return;
+      card.classList.add("has-dl");
+      card.appendChild(makeDlButton(h2.textContent.trim(), function () {
+        return echarts.getInstanceByDom(chartEl) || charts[chartEl.id];
+      }, {
+        meta: chartMetaLine,
+        fileName: function () {
+          return "pelanggaran-" + (chartEl.id || "grafik").replace(/^c-/, "") + "-" + SHEUI.stamp();
+        },
+      }));
+    });
+  }
+
   var smCharts = [];
 
   function renderSmallMultiples(rows, entries, curYear, weekCats) {
@@ -890,6 +936,17 @@
       title.addEventListener("click", function () {
         openRows(d[0] + " · " + curYear, yearRows.filter(function (r) { return r.jenis === d[0]; }));
       });
+      item.classList.add("has-dl");
+      item.appendChild(makeDlButton(d[0] + " (" + nf.format(d[1]) + ")", function () {
+        return c;
+      }, {
+        meta: function () {
+          return "Tren mingguan tahun " + curYear + " · " + filterSummary();
+        },
+        fileName: function () {
+          return "pelanggaran-mingguan-" + SHEUI.slugify(d[0]) + "-" + SHEUI.stamp();
+        },
+      }));
       smCharts.push(c);
     });
   }
@@ -982,7 +1039,7 @@
       }
 
       render();
-      if (!drillBound) { bindDrill(); drillBound = true; }
+      if (!drillBound) { bindDrill(); bindChartDownloads(); drillBound = true; }
       loading.hidden = true;
       $("status").textContent = nf.format(DATA.rows.length) + " pelanggaran · " + (DATA.__source || "data");
       if (CFG.refreshMs > 0 && !boot.timer) boot.timer = setInterval(function () { boot(true); }, CFG.refreshMs);

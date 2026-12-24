@@ -1071,6 +1071,41 @@
     window.addEventListener("beforeprint", fillPrintHead);
   }
 
+  /* ---------------- Unduh grafik (PNG) ---------------- */
+  var DL_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>';
+
+  function chartMetaLine() {
+    return filterSummary() + " · " + nf.format(lastRows.length) + " insiden";
+  }
+
+  function bindChartDownloads() {
+    if (!window.SHEUI) return;
+    Array.prototype.forEach.call(document.querySelectorAll(".grid .card"), function (card) {
+      var h2 = card.querySelector("h2");
+      var chartEl = card.querySelector(".chart[id]");
+      if (!h2 || !chartEl || card.querySelector(".chart-dl")) return;
+      card.classList.add("has-dl");
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chart-dl";
+      btn.title = 'Unduh grafik "' + h2.textContent.trim() + '" sebagai gambar PNG';
+      btn.setAttribute("aria-label", "Unduh grafik " + h2.textContent.trim() + " sebagai PNG");
+      btn.innerHTML = DL_ICON + "<span>PNG</span>";
+      btn.addEventListener("click", function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        var inst = null;
+        try { inst = echarts.getInstanceByDom(chartEl); } catch (e) { inst = null; }
+        SHEUI.downloadChart(inst || charts[chartEl.id], {
+          title: h2.textContent.trim(),
+          meta: chartMetaLine(),
+          doc: "Dashboard Kecelakaan",
+          fileName: "kecelakaan-" + (chartEl.id || "grafik").replace(/^c-/, "") + "-" + SHEUI.stamp(),
+        });
+      });
+      card.appendChild(btn);
+    });
+  }
+
   /* ---------------- Filter ---------------- */
   function fillSelect(id, values) {
     var el = $(id);
@@ -1162,7 +1197,7 @@
       }
 
       render();
-      if (!drillBound) { bindDrill(); drillBound = true; }
+      if (!drillBound) { bindDrill(); bindChartDownloads(); drillBound = true; }
       loading.hidden = true;
       $("status").textContent = nf.format(DATA.rows.length) + " baris · " + (DATA.__source || "data");
       if (CFG.refreshMs > 0 && !boot.timer) boot.timer = setInterval(function () { boot(true); }, CFG.refreshMs);

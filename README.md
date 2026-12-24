@@ -30,7 +30,7 @@ she-dashboard/
 ├─ assets/
 │  ├─ styles.css           tampilan responsif + gaya cetak (print/PDF)
 │  ├─ input.css            tampilan halaman input
-│  ├─ dashboard-tools.js   bersama: modal detail, unduh CSV, toast, filter via URL
+│  ├─ dashboard-tools.js   bersama: modal detail, unduh CSV & grafik PNG, toast, filter via URL
 │  ├─ logo-mtrans.png      logo MTrans di header (latar transparan)
 │  ├─ app.js               logika Dashboard Kecelakaan
 │  ├─ pelanggaran.js       logika Dashboard Pelanggaran
@@ -213,6 +213,13 @@ Semua fitur bekerja statis di GitHub Pages (tanpa backend tambahan), memakai `as
 - **Unduh CSV** — tombol **Unduh CSV** mengekspor semua baris pada filter aktif (bukan hanya yang
   tampil di layar) dengan pemisah `;`, BOM UTF-8 agar rapi di Excel Indonesia, dan penjagaan formula
   injection (sel berawalan `= + - @` diberi tanda kutip tunggal). Kolom Kecelakaan 16, Pelanggaran 12.
+- **Unduh grafik (PNG)** — setiap kartu grafik punya tombol kecil **PNG** di kanan atas judul
+  (termasuk 6 grafik kecil tren mingguan di Dashboard Pelanggaran). Sekali klik menyimpan gambar
+  resolusi 2× (`getDataURL` ECharts, latar putih) yang sudah dilengkapi header laporan: judul grafik,
+  ringkasan filter aktif + jumlah baris, logo MTrans, serta footer sumber & waktu unduh. Nama file
+  memuat halaman, nama grafik, dan stempel waktu, mis. `kecelakaan-ar-month-20261224-0902.png` atau
+  `pelanggaran-mingguan-menggunakan-hp-20261224-0902.png`. Peta sebaran (Leaflet + tile OSM) tidak
+  ikut karena tile lintas-domain tidak bisa diekspor langsung dari canvas.
 - **Cetak / PDF** — tombol **Cetak / PDF** memanggil `window.print()`; CSS `@media print` (A4
   landscape) menyembunyikan filter/tombol/tab, menampilkan header laporan berisi judul, ringkasan
   filter aktif, jumlah baris, dan waktu cetak, lalu menyusun kartu agar tidak terpotong antar halaman.
