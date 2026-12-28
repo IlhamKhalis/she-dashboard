@@ -1,5 +1,5 @@
 {
-  "meta": {"sumber":"Nominatim (OpenStreetMap), sebagian awal via Photon (komoot)","catatan":"lat,lon hasil geocode teks LOKASI; null = tidak ditemukan (peta memakai perkiraan pusat kota/kabupaten)","diperbarui":"2026-12-24T03:11:51.049Z"},
+  "meta": {"sumber":"Nominatim (OpenStreetMap), sebagian awal via Photon (komoot)","catatan":"lat,lon hasil geocode teks LOKASI; null = tidak ditemukan (peta memakai perkiraan pusat kota/kabupaten)","diperbarui":"2026-12-28T01:49:35.888Z"},
   "places": {
     "#hpinspiresgiving #hpcostarica, Jalan Raya Kedu, Maron, Kedu, Temanggung, Jawa Tengah, Jawa, 56252, Indonesia": [-7.27654,110.14896],
     "11, Kadipaten, Majalengka, Jawa Barat, Jawa, Indonesia": [-6.76397,108.16941],
@@ -207,6 +207,7 @@
     "Jalan Pahlawan, Kedungwaru, Tulungagung, Jawa Timur, Jawa, 66223, Indonesia": [-8.04318,111.91106],
     "Jalan Palem, Rembang, Blitar, Jawa Timur, Jawa, 67125, Indonesia": [-8.12392,112.15585],
     "Jalan Panglima Besar Sudirman, Mayang, Jember, Jawa Timur, Jawa, 68181, Indonesia": [-8.17381,113.78336],
+    "Jalan Panglima Besar Sudirman, Situbondo, Jawa Timur, Jawa, 68312, Indonesia": [-7.70953,113.99033],
     "Jalan Pasar Besar Wetan, RW 02, Alon-Alon Contong, Bubutan, Surabaya, Jawa Timur, Jawa, 60174, Indonesia": [-7.24722,112.73876],
     "Jalan Pasuruan - Probolinggo, Sedarum, Pasuruan, Jawa Timur, Jawa, 67184, Indonesia": [-7.71656,113.06261],
     "Jalan Perusahaan, Losawi, Tanjungtirto, Kabupaten Malang, Jawa Timur, Jawa, 65143, Indonesia": [-7.91295,112.63723],
